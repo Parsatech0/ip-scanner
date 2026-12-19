@@ -1,66 +1,171 @@
-# IP Scanner — پیدا کردن آی‌پی‌های تمیز / سفید (Rust)
+<p align="center"><img src="logo/banner.png" alt="IP Scanner" width="100%"></p>
 
-ابزار ویندوزی (خط فرمان + اپلیکیشن گرافیکی + نصب‌کننده) برای پیدا کردن آی‌پی‌هایی که از **شبکه‌ی خودت** واقعاً قابل استفاده‌اند؛ از جمله زیر فیلترینگ ایران یا در شرایط **اینترنت ملی / اختلال شدید** که فقط بعضی آی‌پی‌ها («آی‌پی سفید» / «تمیز») جواب می‌دهند.
+<p align="center">
+  <strong>Find the IPs that actually work from your own network.</strong><br>
+  One scanning engine. Three ways to use it: a polished desktop app, an installer, and a scriptable CLI.
+</p>
 
-🔗 **مخزن گیت‌هاب:** [github.com/Parsatech0/ip-scanner](https://github.com/Parsatech0/ip-scanner)
+<p align="center">
+  <a href="README.fa.md">فارسی</a> ·
+  <a href="https://github.com/Parsatech0/ip-scanner/releases/latest">Download</a> ·
+  <a href="https://github.com/Parsatech0/ip-scanner/issues">Report an issue</a>
+</p>
 
-## دانلود سریع
+<p align="center">
+  <a href="https://github.com/Parsatech0/ip-scanner/stargazers"><img alt="GitHub Stars" src="https://img.shields.io/github/stars/Parsatech0/ip-scanner?style=flat-square&logo=github&color=f5c542"></a>
+  <a href="https://github.com/Parsatech0/ip-scanner/releases"><img alt="Total Downloads" src="https://img.shields.io/github/downloads/Parsatech0/ip-scanner/total?style=flat-square&logo=github&color=25b99a"></a>
+  <a href="https://github.com/Parsatech0/ip-scanner/forks"><img alt="GitHub Forks" src="https://img.shields.io/github/forks/Parsatech0/ip-scanner?style=flat-square&logo=github&color=5f76e8"></a>
+  <a href="https://github.com/Parsatech0/ip-scanner/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/Parsatech0/ip-scanner?style=flat-square"></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-5f76e8?style=flat-square"></a>
+</p>
 
-| فایل | توضیح |
+---
+
+IP Scanner is a Windows tool written in Rust for finding **clean / white IPs** — addresses that stay reachable on filtered, throttled, or national-internet networks. Instead of trusting DNS, it connects **straight to each IP** and runs real TCP, TLS (with the SNI you choose) and HTTPS probes, so DNS poisoning or a broken resolver cannot hide a working address.
+
+The result is a ranked, fastest-first list of IPs that passed the exact probe you configured, tested from **your** machine on **your** network. The same engine powers the graphical desktop app, the single-file installer, and the command-line scanner.
+
+## What makes it useful
+
+| Capability | What it gives you |
 |---|---|
-| [`dist\IP-Scanner-Setup-1.0.0.exe`](dist/IP-Scanner-Setup-1.0.0.exe) | **نصب‌کننده‌ی ویندوز** (اپ گرافیکی را نصب می‌کند؛ میانبر و حذف از Apps) |
-| [`dist\IP Scanner.exe`](dist/IP%20Scanner.exe) | اپلیکیشن گرافیکی (قابل اجرا بدون نصب) |
-| [`dist\ip-scanner.exe`](dist/ip-scanner.exe) | نسخه‌ی خط فرمان (CLI) |
+| **Direct-to-IP probing** | No DNS lookups at all — SNI and `Host` are set by hand, so DNS poisoning has no effect on results |
+| **Three probe depths** | `tcp` (reachability), `tls` (handshake with SNI + certificate check) or `http` (full HTTPS request + response validation) |
+| **Custom success rules** | Presets for Cloudflare and Google, or any domain with your own SNI, `Host`, path and expected response text |
+| **Real network truth** | Every result is measured from your own connection, so it reflects your ISP, region and the current wave of filtering |
+| **Native desktop app** | Dark card-based UI with live progress, stat cards, failure breakdown, color-coded latency and one-click export |
+| **Polished installer** | Per-user install to `%LOCALAPPDATA%\Programs\IP Scanner`, Start Menu / Desktop shortcuts, Apps & Features entry, clean uninstall |
+| **Scriptable CLI** | Random or sequential sampling, CIDR ranges, multi-port scans, TXT / JSON output for automation |
 
-بدون نیاز به نصب Rust یا هیچ چیز دیگری. جزئیات اپ گرافیکی و نصب‌کننده در [پایین‌تر](#نسخهی-گرافیکی-اپلیکیشن-و-نصبکننده) آمده است.
+## Choose your interface
 
----
+| Interface | Platform | Best for |
+|---|---|---|
+| **Desktop GUI** | Windows 10/11 x64 | Point-and-click scanning, live results table, copy / save the winning IPs |
+| **Installer** | Windows 10/11 x64 | One-click install with shortcuts, no admin rights, proper uninstall entry |
+| **CLI** | Windows x64 | Automation, batch files, large range scans, JSON output for other tools |
 
-## این ابزار دقیقاً چه می‌کند؟
+## How a probe works
 
-برای هر `IP:PORT` سه مرحله‌ی واقعی را تست می‌کند:
+```mermaid
+flowchart LR
+    A["Targets: IP / CIDR / file"] --> B["Pick IPs: random sample or sequential"]
+    B --> C["TCP connect to ip:port"]
+    C --> D["TLS handshake with SNI + certificate check"]
+    D --> E["HTTPS GET with explicit Host + path"]
+    E --> F{"2xx / 3xx and expected text?"}
+    F -- yes --> G["Clean IP: ranked by latency"]
+    F -- no --> H["Rejected: reason recorded per stage"]
+```
 
-1. **TCP Connect** — آیا پورت باز است و در چه زمانی وصل می‌شود؟
-2. **TLS Handshake** — با SNI دلخواه (مثلاً `www.cloudflare.com` یا دامنه‌ی خودت) دست‌دادن TLS انجام می‌شود؟ گواهی و نام دامنه هم اعتبارسنجی می‌شوند.
-3. **HTTPS Request** — یک درخواست `GET` با `Host` و `path` مشخص می‌فرستد و پاسخ را بررسی می‌کند:
-   - کد وضعیت باید `2xx` یا `3xx` باشد (صفحات مسدودسازی مثل `403` / `451` رد می‌شوند)
-   - در صورت تعیین `--expect`، آن متن باید در بدنه‌ی پاسخ باشد (مثلاً `colo=` برای Cloudflare)
+Every `IP:PORT` goes through up to three real stages:
 
-نکته‌ی مهم: اتصال **مستقیم به خود IP** انجام می‌شود و هیچ lookup دی‌ان‌اس‌ای در کار نیست؛ `SNI` و `Host` دستی تنظیم می‌شوند. پس مسمومیت DNS (DNS Poisoning) روی نتیجه اثر ندارد.
+1. **TCP connect** — is the port open, and how fast does it answer?
+2. **TLS handshake** — does TLS succeed with the configured SNI, and is the certificate valid for that name?
+3. **HTTPS request** — a `GET` with the chosen `Host` header and path; the response must be `2xx`/`3xx` (block pages such as `403`/`451` are rejected) and, when set, contain the expected text (for example `colo=` for Cloudflare).
 
-خروجی نهایی، لیست آی‌پی‌هایی است که probe انتخاب‌شده را از **همین کامپیوتر و همین شبکه** با موفقیت پاس کرده‌اند، مرتب‌شده از سریع‌ترین.
+## Core features
 
----
+### Probing engine
 
-## شروع سریع (PowerShell)
+- Direct connections to each IP — zero DNS lookups during the scan.
+- Certificate and hostname verification through `rustls` + `webpki-roots`.
+- Probe modes: `http` (TCP + TLS + HTTPS + content check), `tls` (TCP + TLS with SNI), `tcp` (port reachability only).
+- Presets: **Cloudflare** (`www.cloudflare.com`, `/cdn-cgi/trace`, must contain `colo=`), **Google** (`www.google.com`, `/generate_204`), **Custom** (your own domain).
+- Override anything: `--sni`, `--host`, `--path`, `--expect`, `--no-expect`.
+- Multi-port scanning (`443,2053,8443`), configurable concurrency and per-stage timeout.
+- Random **distinct** sampling from ranges or full sequential scans; large ranges are sampled instead of being expanded into memory.
+- Failure reasons tracked per stage: TCP, TLS, HTTP, blocked status, missing expected text.
 
-در پوشه‌ی `ip-scanner`:
+### Desktop app
+
+- Input box for IPs / CIDRs (comma, space, newline separated, `#` comments) with quick-fill **Cloudflare ranges** and **Load file…**.
+- Segmented preset and mode selectors, plus fields for SNI, Host, Path and expected text.
+- Options for ports, concurrency (1–256), timeout, random sampling and IP limit.
+- Live progress bar, **Working / Failed / Speed / Elapsed** stat cards and a per-stage failure breakdown.
+- Sortable-by-latency results table with color-coded total latency, HTTP status badges and `colo` / `server` chips.
+- **Start / Stop** always available in the header; results found before stopping are kept.
+- **Copy all**, **Save TXT** (`ip:port` lines, fastest first) and **Save JSON** (full details per IP).
+- Built-in custom dark theme with the Segoe UI / Consolas fonts and a radar empty-state animation.
+
+### Installer
+
+- Single self-contained `.exe` that embeds the desktop app.
+- Installs per-user (no Administrator prompt) to `%LOCALAPPDATA%\Programs\IP Scanner`.
+- Creates Start Menu and optional Desktop shortcuts and registers under **Settings → Apps**.
+- Uninstall removes the app folder, shortcuts and registry entry completely.
+- Scriptable flags: `--silent`, `--dir <path>`, `--no-shortcuts`, `--no-registry`, `--no-launch`, `--uninstall`.
+
+## Download version 1.0.0
+
+Download the build you need from [GitHub Releases](https://github.com/Parsatech0/ip-scanner/releases/latest). The `v1.0.0` release workflow builds everything on a clean Windows runner and publishes `SHA256SUMS.txt` alongside the binaries.
+
+### Desktop app
+
+| Package | Release asset | Notes |
+|---|---|---|
+| **Installer** | `IPScanner-1.0.0-installer-windows-x64.exe` | Recommended. Installs the app, shortcuts and uninstall entry |
+| GUI zip | `IPScanner-1.0.0-gui-windows-x64.zip` | Portable folder with `IP Scanner.exe` and docs |
+| Portable bundle | `IPScanner-1.0.0-portable-windows-x64.zip` | GUI + CLI + Cloudflare range files in one folder |
+
+### CLI
+
+| Platform | Release asset |
+|---|---|
+| Windows x64 | `IPScanner-1.0.0-cli-windows-x64.exe` |
+
+### Checksums
+
+| File | Contents |
+|---|---|
+| `SHA256SUMS.txt` | SHA-256 checksum of every asset in the release |
+
+Verify a download in PowerShell:
 
 ```powershell
-# ۱) پیدا کردن آی‌پی‌های تمیز کلادفلر (نمونه‌گیری تصادفی از رنج‌های رسمی)
-.\dist\ip-scanner.exe --file ranges\cloudflare-v4.txt --random --limit 1000 --output clean-ips.txt
-
-# ۲) اسکن کامل و ترتیبی یک /24
-.\dist\ip-scanner.exe --cidr 104.16.0.0/24
-
-# ۳) اسکن هم‌زمان چند رنج و چند پورت (مثلاً 443 و پورت‌های جایگزین کلادفلر)
-.\dist\ip-scanner.exe --cidr 104.16.0.0/24,172.64.0.0/24 --ports 443,2053,8443 --concurrency 96
-
-# ۴) تست دامنه‌ی خودت (مثلاً دامنه‌ای که پشت کلادفلر است)
-.\dist\ip-scanner.exe --cidr 104.16.0.0/13 --random --limit 500 --preset generic --sni vpn.example.com
-
-# ۵) فقط تست باز بودن / پاسخ‌دهی (مناسب شبکه‌ی ملی یا فیلترینگ شدید)
-.\dist\ip-scanner.exe --cidr 1.1.1.1,8.8.8.8 --mode tcp
-
-# ۶) خروجی کامل JSON برای پردازش بعدی
-.\dist\ip-scanner.exe --file ranges\cloudflare-v4.txt --random --limit 2000 --output results.json
+Get-FileHash .\IPScanner-1.0.0-installer-windows-x64.exe -Algorithm SHA256
 ```
 
-> اگر فایل exe را جای دیگری کپی کردی، مسیر `ranges\cloudflare-v4.txt` را هم کنارش نگه دار یا مسیر کامل بده.
+> **SmartScreen note:** the binaries are not code-signed, so Windows may show *"Windows protected your PC"*. Choose **More info → Run anyway**. This is expected for an unsigned open-source build.
 
-نمونه‌ی خروجی:
+## Quick start
 
+### Desktop app (recommended)
+
+1. Run `IPScanner-1.0.0-installer-windows-x64.exe`, press **Install**, and launch **IP Scanner** from the Start Menu (or run `IP Scanner.exe` directly — installation is optional).
+2. Keep the **Cloudflare** preset, or pick **Google** / **Custom domain**.
+3. Choose the probe mode: leave **HTTP** for the full check, or use **TLS** / **TCP** on heavily filtered or national-internet connections.
+4. Adjust ports, concurrency, timeout, random sampling and the IP limit if needed.
+5. Press **Start scan** in the header. Working IPs appear in the table the moment they are found, fastest first.
+6. Use **Copy all**, **Save TXT** or **Save JSON** to take the results with you.
+
+### CLI
+
+```powershell
+# 1) Clean Cloudflare IPs: random sample from the official ranges
+.\IPScanner-1.0.0-cli-windows-x64.exe --file ranges\cloudflare-v4.txt --random --limit 1000 --output clean-ips.txt
+
+# 2) Scan a whole /24 sequentially
+.\IPScanner-1.0.0-cli-windows-x64.exe --cidr 104.16.0.0/24
+
+# 3) Several ranges and ports at once
+.\IPScanner-1.0.0-cli-windows-x64.exe --cidr 104.16.0.0/24,172.64.0.0/24 --ports 443,2053,8443 --concurrency 96
+
+# 4) Your own domain behind Cloudflare
+.\IPScanner-1.0.0-cli-windows-x64.exe --cidr 104.16.0.0/13 --random --limit 500 --preset generic --sni vpn.example.com
+
+# 5) National internet / heavy filtering: only check who answers at all
+.\IPScanner-1.0.0-cli-windows-x64.exe --cidr 1.1.1.1,8.8.8.8 --mode tcp
+
+# 6) Full JSON details for further processing
+.\IPScanner-1.0.0-cli-windows-x64.exe --file ranges\cloudflare-v4.txt --random --limit 2000 --output results.json
 ```
+
+> Keep the `ranges\` folder next to the CLI executable, or pass full paths.
+
+Sample output:
+
+```text
 [OK] 104.16.132.229:443  total=58ms  tcp=12ms  tls=30ms  http=16ms  status=200  colo=FRA  server=cloudflare
 ...
 Scan finished
@@ -69,189 +174,118 @@ Scan finished
   elapsed  : 41.2s  (24 probes/s)
 ```
 
----
+### CLI options
 
-## خروجی‌ها
-
-| نوع فایل | محتوا |
-|---|---|
-| `--output clean-ips.txt` (یا هر پسوندی غیر از `json`) | هر خط یک `ip:port`، مرتب‌شده از سریع‌ترین — مناسب استفاده در کلاینت (v2ray/xray/…)، کپی در کانفیگ یا پردازش با اسکریپت |
-| `--output results.json` | آرایه‌ی JSON با جزئیات کامل هر آی‌پی موفق: `ip`, `port`, `latency_ms`, `tcp_ms`, `tls_ms`, `http_ms`, `status`, `server`, `colo` |
-
-آی‌پی‌های ناموفق به‌صورت پیش‌فرض ذخیره نمی‌شوند. با `--verbose` (`-v`) همان لحظه روی کنسول چاپ می‌شوند (علت خطا: timeout، refused، خطای TLS، status بد، نبود متن expect و ...).
-
----
-
-## پریست‌ها (`--preset`)
-
-| پریست | SNI پیش‌فرض | مسیر | شرط موفقیت | کاربرد |
-|---|---|---|---|---|
-| `cloudflare` (پیش‌فرض) | `www.cloudflare.com` | `/cdn-cgi/trace` | وضعیت `2xx/3xx` و وجود `colo=` در پاسخ | پیدا کردن آی‌پی‌های تمیز کلادفلر |
-| `google` | `www.google.com` | `/generate_204` | وضعیت `2xx/3xx` | تست دسترسی به گوگل |
-| `generic` | ندارد (حتماً `--sni` بده) | `/` | وضعیت `2xx/3xx` | هر دامنه/سرویس دلخواه |
-
-هر کدام از این‌ها را می‌توان با `--sni`، `--host`، `--path` و `--expect` بازنویسی کرد. برای غیرفعال کردن شرط متن (مثلاً وقتی می‌خواهی همان پریست `cloudflare` را با دامنه‌ی خودت ولی بدون شرط `colo=` تست کنی) از `--no-expect` استفاده کن.
-
-> نکته‌ی ویندوز: در PowerShell 5، آرگومان خالی مثل `--expect ""` ممکن است حذف شود و خطا بدهد؛ به‌جای آن از `--no-expect` استفاده کن.
-
----
-
-## همه‌ی گزینه‌ها
-
-| گزینه | پیش‌فرض | توضیح |
+| Option | Default | Description |
 |---|---|---|
-| `--cidr <IP/CIDR>` | — | آی‌پی یا رنج؛ قابل تکرار و با کاما جدا می‌شود: `104.16.0.0/24,1.2.3.4` |
-| `-f, --file <FILE>` | — | فایل متنی با هر خط یک IP یا CIDR؛ `#` برای کامنت؛ می‌تواند BOM داشته باشد |
-| `--preset <cloudflare\|google\|generic>` | `cloudflare` | پریست probe |
-| `--sni <DOMAIN>` | از پریست | مقدار SNI در TLS و Host پیش‌فرض |
-| `--host <HOST>` | همان SNI | هدر `Host` درخواست HTTP |
-| `--path <PATH>` | از پریست | مسیر درخواست HTTP (باید با `/` شروع شود) |
-| `--expect <TEXT>` | از پریست | متنی که باید در بدنه‌ی پاسخ باشد (روی پریست اولویت دارد) |
-| `--no-expect` | خاموش | غیرفعال کردن شرط متن؛ هر پاسخ HTTP `2xx/3xx` قبول می‌شود (با `--expect` هم‌زمان نمی‌شود) |
-| `--mode <tcp\|tls\|http>` | `http` | عمق تست: فقط TCP، یا TCP+TLS، یا کامل تا HTTP |
-| `--ports <LIST>` | `443` | پورت‌ها با کاما: `443,2053,8443` |
-| `--concurrency <N>` | `64` | تعداد probe هم‌زمان |
-| `--timeout-ms <MS>` | `3000` | مهلت هر مرحله (اتصال TCP / دست‌دادن TLS / تبادل HTTP) |
-| `--limit <N>` | — | حداکثر تعداد IP برای اسکن (با `--random` بدون limit، پیش‌فرض ۱۰۰۰) |
-| `--random` | خاموش | انتخاب آی‌پی‌های تصادفی و **متمایز** از رنج‌ها به‌جای اسکن ترتیبی |
-| `-o, --output <FILE>` | — | ذخیره‌ی نتایج موفق (`.json` = جزئیات کامل، بقیه = `ip:port` در هر خط) |
-| `-v, --verbose` | خاموش | چاپ آی‌پی‌های ناموفق همراه با علت خطا |
-| `--no-progress` | خاموش | حذف نوار پیشرفت (مناسب لاگ گرفتن یا اجرای خودکار) |
+| `--cidr <IP/CIDR>` | — | IPs or ranges; repeatable or comma-separated: `104.16.0.0/24,1.2.3.4` |
+| `-f, --file <FILE>` | — | Text file with one IP or CIDR per line; `#` comments and BOM allowed |
+| `--preset <cloudflare\|google\|generic>` | `cloudflare` | Probe preset |
+| `--sni <DOMAIN>` | from preset | SNI in TLS and the default `Host` |
+| `--host <HOST>` | same as SNI | `Host` header for the HTTP request |
+| `--path <PATH>` | from preset | HTTP request path (must start with `/`) |
+| `--expect <TEXT>` | from preset | Text that must appear in the response body (overrides the preset) |
+| `--no-expect` | off | Disable the text check; accept any `2xx`/`3xx` response |
+| `--mode <tcp\|tls\|http>` | `http` | Probe depth |
+| `--ports <LIST>` | `443` | Comma-separated ports: `443,2053,8443` |
+| `--concurrency <N>` | `64` | Number of in-flight probes |
+| `--timeout-ms <MS>` | `3000` | Timeout for each stage (TCP / TLS / HTTP) |
+| `--limit <N>` | — | Maximum number of IPs to scan (random mode without a limit defaults to 1000) |
+| `--random` | off | Pick distinct random IPs from the ranges instead of scanning sequentially |
+| `-o, --output <FILE>` | — | Save working results (`.json` = full details, anything else = `ip:port` lines) |
+| `-v, --verbose` | off | Print failed IPs with the failure reason |
+| `--no-progress` | off | Hide the progress bar (good for logs and automation) |
 
----
+> **Windows PowerShell 5 tip:** empty arguments such as `--expect ""` may be dropped. Use `--no-expect` instead.
 
-## حالت‌های probe (`--mode`)
+## National internet and "white IP" scenario
 
-| حالت | چه چیزی تست می‌شود | مناسب چه زمانی |
-|---|---|---|
-| `tcp` | فقط برقراری اتصال TCP | پیدا کردن سریع آی‌پی‌هایی که در شبکه‌ی فعلی حتی «پاسخ» می‌دهند (اینترنت ملی، فیلترینگ سنگین) |
-| `tls` | TCP + دست‌دادن TLS با SNI مشخص | وقتی می‌خواهی مطمئن شوی مسیر TLS با آن SNI باز است (بدون ارسال درخواست HTTP) |
-| `http` | TCP + TLS + درخواست HTTPS + بررسی پاسخ | حالت اصلی؛ «آی‌پی تمیز» واقعی یعنی همین مرحله موفق شود |
+During national-internet periods or heavy filtering waves, most of the internet is unreachable and only some IPs, ports or SNIs pass through. This is the workflow the scanner was built for:
 
----
+1. **Run it on the same network you want to use** — the same machine and ISP you will connect from.
+2. Provide candidate ranges or a list of known IPs (for example CDN ranges).
+3. Match the probe mode to your goal:
+   - Want to know which IPs are "alive" at all? → `--mode tcp`
+   - Need TLS with a specific SNI (for example a whitelisted domain)? → `--mode tls --sni <domain>`
+   - Need the real service to answer a full HTTPS request? → `--mode http` with the right `--sni` / `--host` / `--path` / `--expect`
+4. Save the output to a file and use the working IPs in your client or config.
 
-## سناریوی «اینترنت ملی» و آی‌پی سفید
+Because the scanner never depends on DNS, a poisoned or broken resolver cannot stop it from finding healthy addresses. Remember that "clean" is relative: an IP may pass for one SNI, port or service and fail for another — which is exactly why `--sni`, `--ports` and `--mode` are configurable.
 
-در اینترنت ملی یا موج‌های فیلترینگ شدید، معمولاً بخش زیادی از اینترنت جهانی قطع است و فقط برخی آی‌پی‌ها / پورت‌ها / SNIها عبور می‌کنند. روش کار با این ابزار:
+## Build from source
 
-1. **روی همان شبکه‌ای که هستی اجرا کن** (همان کامپیوتری که می‌خواهی با آن به سرویس وصل شوی).
-2. رنج یا لیست آی‌پی‌های کاندید را بده (مثلاً رنج‌های CDN یا آی‌پی‌های شناخته‌شده).
-3. حالت probe را با هدف خودت هماهنگ کن:
-   - فقط می‌خواهی بدانی کدام آی‌پی‌ها در شبکه‌ی ملی «زنده» هستند؟ → `--mode tcp`
-   - می‌خواهی بدانی TLS با SNI خاصی (مثلاً دامنه‌ای که در لیست سفید است) عبور می‌کند؟ → `--mode tls --sni <domain>`
-   - می‌خواهی مطمئن شوی سرویس واقعی (درخواست HTTPS کامل) جواب می‌دهد؟ → `--mode http` با `--sni` / `--host` / `--path` / `--expect` مناسب
-4. خروجی را در فایل بریز و آی‌پی‌های موفق را در کلاینت/کانفیگ خودت استفاده کن.
+### Requirements
 
-چون ابزار به DNS وابسته نیست و مستقیم به IP وصل می‌شود، خرابی یا مسمومیت DNS مانع پیدا کردن آی‌پی‌های سالم نمی‌شود. توجه کن که «سفید بودن» نسبی است: یک آی‌پی ممکن است برای SNI/پورت/سرویس A عبور کند و برای B نه — دقیقاً به همین دلیل `--sni` و `--ports` و `--mode` قابل تنظیم‌اند.
+- Windows 10/11 x64
+- Rust stable with the MSVC toolchain (`rustup default stable-msvc`)
+- MSVC Build Tools (C++ workload) for linking
+- No Node.js, no WebView2, no extra runtimes — the GUI is native Rust (`eframe` / `egui`)
 
----
-
-## نکات مهم
-
-- **آی‌پی تمیز کلادفلر فقط وقتی به کارت می‌آید** که دامنه‌ات (یا کانفیگ V2Ray/Xray و مشابه) پشت کلادفلر باشد و SNI مناسب همان دامنه را بدهی: `--preset generic --sni your-domain.example` (یا `--preset cloudflare --sni your-domain.example`).
-- نتیجه به **شبکه، اپراتور، زمان و منطقه** بستگی دارد؛ ممکن است فردا عوض شود. هر چند وقت یک‌بار دوباره اسکن کن.
-- با `--concurrency` خیلی بالا یا اسکن رنج‌های عظیم روی شبکه‌ی ضعیف، هم سرعت را خراب می‌کنی هم ممکن است باعث اختلال شوی؛ مقادیر پیش‌فرض (۶۴) معمولاً متعادل است.
-- برای هر رنج عظیم (مثل `/8` یا رنج‌های IPv6) حتماً از `--random --limit N` استفاده کن؛ در غیر این صورت ابزار برای جلوگیری از مصرف حافظه خطا می‌دهد (سقف ۱ میلیون آی‌پی در حافظه).
-- `ranges\cloudflare-v6.txt` هم هست، ولی رنج‌های IPv6 کلادفلر بسیار بزرگ‌اند؛ فقط با `--random --limit` یا آدرس‌های مشخص استفاده شود.
-- **فقط رنج‌ها و سرورهایی را اسکن کن که اجازه‌ی تستشان را داری.** این ابزار فقط یک تست‌کننده‌ی اتصال (TCP/TLS/HTTP) است و هیچ آسیب‌پذیری را بررسی یا اکسپلویت نمی‌کند.
-
----
-
-## ساخت از سورس
-
-پیش‌نیاز: Rust (نسخه‌ی stable) + MSVC Build Tools روی ویندوز.
+### Test and build
 
 ```powershell
 cd ip-scanner
+cargo test --release
 cargo build --release
-cargo test
 ```
 
-فایل خروجی: `target\release\ip-scanner.exe`. نسخه‌ی آماده در `dist\ip-scanner.exe` کپی شده است.
+Outputs: `target\release\ip-scanner.exe` (CLI) and `gui\target\release\ip-scanner.exe` (GUI), then the installer at `gui\target\release\ip-scanner-setup.exe`.
 
-> اگر پشت پروکسی هستی و cargo به crates.io وصل نشد، مثل نمونه با متغیرهای محیطی پروکسی بده:
-> ```powershell
-> $env:HTTPS_PROXY = "http://127.0.0.1:PORT"; $env:HTTP_PROXY = "http://127.0.0.1:PORT"
-> cargo build --release
-> ```
-
----
-
-## ساختار پوشه
-
-```
-ip-scanner/
-├─ Cargo.toml                وابستگی‌ها و پروفایل release
-├─ Cargo.lock
-├─ src/
-│  ├─ main.rs                CLI، نمایش پیشرفت، خروجی و خلاصه
-│  ├─ input.rs               پارس IP/CIDR/پورت، انتخاب ترتیبی یا تصادفی
-│  └─ probe.rs               تست TCP / TLS / HTTP و استخراج نتیجه
-├─ ranges/
-│  ├─ cloudflare-v4.txt      رنج‌های رسمی IPv4 کلادفلر
-│  └─ cloudflare-v6.txt      رنج‌های رسمی IPv6 کلادفلر
-├─ tests/ (داخل خود ماژول‌ها) تست‌های واحد: cargo test
-├─ gui/                      اپلیکیشن گرافیکی (egui) + نصب‌کننده
-│  ├─ src/main.rs            پنجره‌ی برنامه
-│  ├─ src/bin/setup.rs       نصب‌کننده / حذف‌کننده
-│  └─ assets/icon.ico        آیکون برنامه
-├─ build.ps1                 ساخت یک‌مرحله‌ای CLI + اپ + نصب‌کننده
-└─ dist/
-   ├─ ip-scanner.exe         نسخه‌ی خط فرمان (release، x64 ویندوز)
-   ├─ IP Scanner.exe         نسخه‌ی گرافیکی
-   └─ IP-Scanner-Setup-1.0.0.exe   نصب‌کننده‌ی تک‌فایلی
-```
-
----
-
-## نسخه‌ی گرافیکی (اپلیکیشن) و نصب‌کننده
-
-دو فایل آماده در پوشه‌ی `dist`:
-
-| فایل | کاربرد |
-|---|---|
-| `IP Scanner.exe` | خود اپلیکیشن؛ بدون نصب هم اجرا می‌شود |
-| `IP-Scanner-Setup-1.0.0.exe` | نصب‌کننده‌ی تک‌فایلی (همان اپ را داخلش دارد) |
-
-### نصب
-
-1. روی `IP-Scanner-Setup-1.0.0.exe` دوبار کلیک کن.
-2. دکمه‌ی **Install** را بزن. نصب برای **همین کاربر** و **بدون نیاز به دسترسی Administrator** انجام می‌شود، در:
-   `%LOCALAPPDATA%\Programs\IP Scanner`
-3. میانبر در **Start Menu** ساخته می‌شود (و اگر تیک بزنی، روی **Desktop**).
-4. برای حذف: **Settings → Apps → IP Scanner → Uninstall** (یا `Uninstall.exe --uninstall` داخل پوشه‌ی نصب).
-
-> هشدار SmartScreen: چون فایل با گواهی دیجیتال (Code Signing) امضا نشده، ویندوز ممکن است صفحه‌ی آبی «Windows protected your PC» نشان دهد. روی **More info → Run anyway** بزن. این طبیعی است و به‌معنی ویروس بودن نیست.
-
-### امکانات اپلیکیشن
-
-- ورودی آزاد IP/CIDR (هر خط یک مورد، جداکننده‌ی کاما/فاصله، کامنت با `#`)
-- دکمه‌ی پرکردن سریع رنج‌های رسمی Cloudflare + بارگذاری از فایل
-- انتخاب Preset: **Cloudflare**، **Google**، **Custom domain**
-- حالت‌های **HTTP / TLS / TCP** (برای اینترنت ملی و فیلترینگ شدید، TCP یا TLS مناسب‌تر است)
-- تنظیم SNI، Host، Path، متن مورد انتظار، پورت‌ها، Concurrency، Timeout
-- نمونه‌گیری تصادفی + محدودیت تعداد IP
-- پیشرفت زنده، آمار موفق/ناموفق به تفکیک مرحله، جدول نتایج با تأخیر هر مرحله
-- دکمه‌ی **Stop** برای توقف وسط کار
-- ذخیره‌ی خروجی به **TXT** (`ip:port`) یا **JSON** کامل
-
-### گزینه‌های خط فرمان نصب‌کننده
-
-```text
---uninstall       حذف برنامه
---silent          بدون پنجره (نصب/حذف خودکار)
---dir <path>      مسیر نصب دلخواه
---no-shortcuts    بدون ساخت میانبر
---no-registry     بدون ثبت در Apps & features
---no-launch       اجرا نکردن برنامه بعد از نصب
-```
-
-### ساخت مجدد از سورس
+The one-step script builds everything and copies the results into `dist\`:
 
 ```powershell
-# در پوشه‌ی ip-scanner
 powershell -ExecutionPolicy Bypass -File build.ps1
 ```
 
-اسکریپت به‌ترتیب CLI، اپ گرافیکی و در آخر نصب‌کننده را می‌سازد و همه را در `dist` می‌گذارد.
-(اگر پشت پروکسی هستی، قبل از اجرا `HTTP_PROXY` و `HTTPS_PROXY` را ست کن.)
+> If Cargo cannot reach crates.io from behind a proxy, set `HTTP_PROXY` / `HTTPS_PROXY` (and `CARGO_HTTP_MULTIPLEXING=false` if HTTP/2 resets) before building.
+
+## Release automation
+
+| Workflow | Responsibility |
+|---|---|
+| [`ci.yml`](.github/workflows/ci.yml) | Runs the test suite on every push and pull request |
+| [`release.yml`](.github/workflows/release.yml) | Builds the CLI, GUI and installer, packages the release assets, generates `SHA256SUMS.txt` and publishes the **v1.0.0** GitHub Release |
+
+Pushing the exact tag `v1.0.0` starts the release workflow. It can also be run manually from the Actions tab.
+
+## Repository map
+
+```text
+src/                     CLI scanner and shared probing library
+  main.rs                CLI entry point, progress, summary and output
+  lib.rs                 Library exports shared by CLI and GUI
+  input.rs               IP / CIDR / port parsing and IP selection
+  probe.rs               TCP / TLS / HTTP probing engine
+ranges/                  Official Cloudflare IPv4 and IPv6 ranges
+gui/                     Desktop app (egui / eframe) and installer
+  src/main.rs            GUI window, theme and scan worker
+  src/bin/setup.rs       Installer / uninstaller
+  assets/icon.ico        App icon and Windows version resource
+logo/                    Banner and logo artwork used in the docs
+dist/                    Prebuilt release binaries
+build.ps1                One-step CLI + GUI + installer build
+.github/workflows/       CI and release automation
+```
+
+## Security and responsible use
+
+IP Scanner only performs standard TCP, TLS and HTTPS connection tests against the addresses you give it. It does not exploit, brute-force or modify anything. Scan only ranges and servers you are authorized to test, and respect the rules that apply to your network and jurisdiction. Tune concurrency down on weak connections so you do not disrupt your own line.
+
+## Troubleshooting
+
+- **No working IPs found:** try a longer timeout, another preset / SNI / path, more targets, or fewer concurrent probes. On heavy filtering, test `tls` or `tcp` mode first to confirm the path is reachable at all.
+- **Cloudflare IPs work for Cloudflare but not for my service:** your domain must be behind Cloudflare, and the SNI must match your domain — use `--preset generic --sni your-domain.example` (or the Custom domain preset in the GUI).
+- **The results change over time:** they will. Clean IPs depend on your ISP, region and the current filtering conditions; re-scan regularly.
+- **The scan is slow or the connection drops:** lower concurrency (for example 16–32) and raise the timeout. Avoid scanning huge ranges sequentially on a weak line.
+- **Large ranges are rejected:** ranges bigger than memory limits (over 1,000,000 IPs) require `--random --limit N`; IPv6 Cloudflare ranges are enormous and should always be sampled this way.
+- **PowerShell removes `--expect ""`:** use `--no-expect` instead.
+- **SmartScreen blocks the installer:** choose **More info → Run anyway**; the binaries are unsigned.
+- **Antivirus flags the installer:** it is a self-extracting installer written in Rust that embeds the app and creates shortcuts — a common false positive for unsigned installers.
+
+## Contributing
+
+Issues and pull requests are welcome. Please include the app version, Windows version, interface (GUI / CLI / installer), the exact options used, and the relevant output — with any sensitive hostnames removed.
+
+## License
+
+IP Scanner is available under the [MIT License](LICENSE).

@@ -1,0 +1,100 @@
+name: Release 1.0.0
+
+on:
+  push:
+    tags:
+      - "v1.0.0"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to create (a manual run defaults to v1.0.0)
+        required: true
+        default: v1.0.0
+      prerelease:
+        description: Mark the release as a pre-release
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            gui -> gui/target
+
+      - name: Test
+        run: cargo test --release --locked
+
+      - name: Build CLI
+        run: cargo build --release --locked
+
+      - name: Build desktop GUI
+        run: cargo build --release --manifest-path gui/Cargo.toml --locked --bin ip-scanner
+
+      - name: Stage GUI for the installer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item target/release/ip-scanner.exe dist/ip-scanner.exe -Force
+          Copy-Item gui/target/release/ip-scanner.exe "dist/IP Scanner.exe" -Force
+
+      - name: Build installer
+        run: cargo build --release --manifest-path gui/Cargo.toml --locked --bin ip-scanner-setup
+
+      - name: Package release assets
+        shell: pwsh
+        run: |
+          $v = "1.0.0"
+          $out = "release-assets"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+
+          # Installer
+          Copy-Item "dist/IP-Scanner-Setup-1.0.0.exe" "$out/IPScanner-$v-installer-windows-x64.exe"
+
+          # CLI
+          Copy-Item "target/release/ip-scanner.exe" "$out/IPScanner-$v-cli-windows-x64.exe"
+
+          # Portable GUI folder
+          $gui = "build/gui"
+          New-Item -ItemType Directory -Force -Path $gui | Out-Null
+          Copy-Item "dist/IP Scanner.exe" "$gui/IP Scanner.exe"
+          Copy-Item LICENSE, README.md, README.fa.md $gui
+          Compress-Archive -Path "$gui/*" -DestinationPath "$out/IPScanner-$v-gui-windows-x64.zip" -Force
+
+          # Portable bundle: GUI + CLI + ranges
+          $portable = "build/portable"
+          New-Item -ItemType Directory -Force -Path "$portable/ranges" | Out-Null
+          Copy-Item "dist/IP Scanner.exe" "$portable/IP Scanner.exe"
+          Copy-Item "dist/ip-scanner.exe" "$portable/ip-scanner.exe"
+          Copy-Item LICENSE, README.md, README.fa.md $portable
+          Copy-Item ranges/cloudflare-v4.txt, ranges/cloudflare-v6.txt "$portable/ranges/"
+          Compress-Archive -Path "$portable/*" -DestinationPath "$out/IPScanner-$v-portable-windows-x64.zip" -Force
+
+          Get-ChildItem $out | Select-Object Name, Length
+
+      - name: Generate SHA-256 checksums
+        working-directory: release-assets
+        shell: bash
+        run: sha256sum * > SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag || 'v1.0.0' }}
+          target_commitish: ${{ github.sha }}
+          name: IP Scanner ${{ inputs.tag || 'v1.0.0' }}
+          prerelease: ${{ inputs.prerelease || false }}
+          body_path: RELEASE_NOTES.md
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: release-assets/*
