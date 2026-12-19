@@ -1,0 +1,1829 @@
+//! IP Scanner — desktop GUI (egui/eframe).
+//!
+//! A native window around the same scanning engine as the CLI: configure targets, probe and
+//! options on the left, watch progress and working ("clean" / "white") IPs on the right.
+
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use std::net::SocketAddr;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use eframe::egui;
+use egui_extras::{Column, TableBuilder};
+use futures::stream::{self, StreamExt};
+use ip_scanner::input::{parse_entries, parse_ports, select_ips};
+use ip_scanner::probe::{probe, Mode, ProbeConfig, Record};
+
+const APP_TITLE: &str = "IP Scanner";
+const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+// ---------------------------------------------------------------------------------------------
+// Palette
+// ---------------------------------------------------------------------------------------------
+
+const BG: egui::Color32 = egui::Color32::from_rgb(10, 14, 23);
+const HEADER: egui::Color32 = egui::Color32::from_rgb(13, 18, 30);
+const SIDEBAR: egui::Color32 = egui::Color32::from_rgb(12, 17, 28);
+const CARD: egui::Color32 = egui::Color32::from_rgb(20, 27, 41);
+const FIELD: egui::Color32 = egui::Color32::from_rgb(14, 19, 31);
+const BORDER: egui::Color32 = egui::Color32::from_rgb(38, 48, 68);
+const TEXT: egui::Color32 = egui::Color32::from_rgb(226, 232, 240);
+const MUTED: egui::Color32 = egui::Color32::from_rgb(137, 150, 173);
+const GREEN: egui::Color32 = egui::Color32::from_rgb(52, 211, 153);
+const RED: egui::Color32 = egui::Color32::from_rgb(248, 113, 113);
+const ACCENT: egui::Color32 = egui::Color32::from_rgb(96, 165, 250);
+const BLUE: egui::Color32 = egui::Color32::from_rgb(37, 99, 235);
+const BLUE_HOVER: egui::Color32 = egui::Color32::from_rgb(59, 130, 246);
+const ORANGE: egui::Color32 = egui::Color32::from_rgb(251, 146, 60);
+const PURPLE: egui::Color32 = egui::Color32::from_rgb(167, 139, 250);
+const WHITE: egui::Color32 = egui::Color32::WHITE;
+
+/// Cloudflare's official IPv4 ranges (https://www.cloudflare.com/ips-v4).
+const CLOUDFLARE_V4: &str = "\
+173.245.48.0/20
+103.21.244.0/22
+103.22.200.0/22
+103.31.4.0/22
+141.101.64.0/18
+108.162.192.0/18
+190.93.240.0/20
+188.114.96.0/20
+197.234.240.0/22
+198.41.128.0/17
+162.158.0.0/15
+104.16.0.0/13
+104.24.0.0/14
+172.64.0.0/13
+131.0.72.0/22";
+
+fn main() -> eframe::Result {
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size([1200.0, 840.0])
+            .with_min_inner_size([1020.0, 680.0])
+            .with_app_id("ip-scanner")
+            .with_icon(Arc::new(build_icon())),
+        centered: true,
+        ..Default::default()
+    };
+    eframe::run_native(
+        APP_TITLE,
+        options,
+        Box::new(|cc| {
+            install_fonts(&cc.egui_ctx);
+            install_style(&cc.egui_ctx);
+            Ok(Box::new(ScannerApp::new()))
+        }),
+    )
+}
+
+// ---------------------------------------------------------------------------------------------
+// Theme
+// ---------------------------------------------------------------------------------------------
+
+fn install_fonts(ctx: &egui::Context) {
+    let mut fonts = egui::FontDefinitions::default();
+    let mut have_segoe = false;
+    let mut have_semibold = false;
+    let mut have_tahoma = false;
+
+    if let Ok(bytes) = std::fs::read(r"C:\Windows\Fonts\segoeui.ttf") {
+        fonts.font_data.insert(
+            "SegoeUI".to_owned(),
+            Arc::new(egui::FontData::from_owned(bytes)),
+        );
+        have_segoe = true;
+    }
+    if let Ok(bytes) = std::fs::read(r"C:\Windows\Fonts\seguisb.ttf") {
+        fonts.font_data.insert(
+            "SegoeUI-Semibold".to_owned(),
+            Arc::new(egui::FontData::from_owned(bytes)),
+        );
+        have_semibold = true;
+    }
+    if let Ok(bytes) = std::fs::read(r"C:\Windows\Fonts\tahoma.ttf") {
+        fonts.font_data.insert(
+            "Tahoma".to_owned(),
+            Arc::new(egui::FontData::from_owned(bytes)),
+        );
+        have_tahoma = true;
+    }
+    if let Ok(bytes) = std::fs::read(r"C:\Windows\Fonts\consola.ttf") {
+        fonts.font_data.insert(
+            "Consolas".to_owned(),
+            Arc::new(egui::FontData::from_owned(bytes)),
+        );
+        if let Some(list) = fonts.families.get_mut(&egui::FontFamily::Monospace) {
+            list.insert(0, "Consolas".to_owned());
+        }
+    }
+
+    if let Some(list) = fonts.families.get_mut(&egui::FontFamily::Proportional) {
+        if have_segoe {
+            list.insert(0, "SegoeUI".to_owned());
+        }
+        if have_tahoma {
+            list.push("Tahoma".to_owned());
+        }
+    }
+
+    // A dedicated family for headings, so titles use Segoe UI Semibold when available.
+    let proportional = fonts
+        .families
+        .get(&egui::FontFamily::Proportional)
+        .cloned()
+        .unwrap_or_default();
+    let mut semibold = proportional;
+    if have_semibold {
+        semibold.insert(0, "SegoeUI-Semibold".to_owned());
+    }
+    fonts.families.insert(
+        egui::FontFamily::Name("Semibold".into()),
+        semibold,
+    );
+
+    ctx.set_fonts(fonts);
+}
+
+fn install_style(ctx: &egui::Context) {
+    let mut visuals = egui::Visuals::dark();
+    visuals.panel_fill = BG;
+    visuals.window_fill = CARD;
+    visuals.extreme_bg_color = FIELD;
+    visuals.faint_bg_color = egui::Color32::from_rgba_unmultiplied(255, 255, 255, 5);
+    visuals.code_bg_color = FIELD;
+    visuals.hyperlink_color = ACCENT;
+    visuals.selection.bg_fill = egui::Color32::from_rgba_unmultiplied(96, 165, 250, 80);
+    visuals.selection.stroke = egui::Stroke::new(1.0_f32, ACCENT);
+
+    visuals.widgets.noninteractive.bg_fill = CARD;
+    visuals.widgets.noninteractive.fg_stroke = egui::Stroke::new(1.0_f32, TEXT);
+    visuals.widgets.noninteractive.corner_radius = egui::CornerRadius::same(8);
+
+    visuals.widgets.inactive.bg_fill = FIELD;
+    visuals.widgets.inactive.weak_bg_fill = FIELD;
+    visuals.widgets.inactive.fg_stroke = egui::Stroke::new(1.0_f32, TEXT);
+    visuals.widgets.inactive.corner_radius = egui::CornerRadius::same(8);
+
+    visuals.widgets.hovered.bg_fill = egui::Color32::from_rgb(33, 43, 62);
+    visuals.widgets.hovered.weak_bg_fill = egui::Color32::from_rgb(33, 43, 62);
+    visuals.widgets.hovered.fg_stroke = egui::Stroke::new(1.0_f32, WHITE);
+    visuals.widgets.hovered.corner_radius = egui::CornerRadius::same(8);
+
+    visuals.widgets.active.bg_fill = egui::Color32::from_rgb(45, 59, 84);
+    visuals.widgets.active.weak_bg_fill = egui::Color32::from_rgb(45, 59, 84);
+    visuals.widgets.active.fg_stroke = egui::Stroke::new(1.0_f32, WHITE);
+    visuals.widgets.active.corner_radius = egui::CornerRadius::same(8);
+
+    visuals.widgets.open.corner_radius = egui::CornerRadius::same(8);
+    ctx.set_visuals(visuals);
+
+    let mut style = (*ctx.style()).clone();
+    style.spacing.item_spacing = egui::vec2(9.0, 8.0);
+    style.spacing.button_padding = egui::vec2(12.0, 6.0);
+    style.spacing.menu_margin = egui::Margin::same(8);
+    style.visuals.window_shadow = egui::epaint::Shadow::NONE;
+    style.visuals.popup_shadow = egui::epaint::Shadow::NONE;
+    ctx.set_style(style);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Small drawing / text helpers
+// ---------------------------------------------------------------------------------------------
+
+fn semibold() -> egui::FontFamily {
+    egui::FontFamily::Name("Semibold".into())
+}
+
+fn rich(
+    text: impl Into<String>,
+    size: f32,
+    family: egui::FontFamily,
+    color: egui::Color32,
+) -> egui::RichText {
+    egui::RichText::new(text)
+        .size(size)
+        .family(family)
+        .color(color)
+}
+
+fn tint(color: egui::Color32, alpha: u8) -> egui::Color32 {
+    egui::Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), alpha)
+}
+
+/// A small rounded label ("chip" / "pill").
+fn chip(ui: &mut egui::Ui, text: &str, fg: egui::Color32, bg: egui::Color32) {
+    let galley = ui
+        .painter()
+        .layout_no_wrap(text.to_owned(), egui::FontId::proportional(11.0), fg);
+    let size = galley.size() + egui::vec2(16.0, 6.0);
+    let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+    ui.painter()
+        .rect_filled(rect, egui::CornerRadius::same(9), bg);
+    let pos = rect.center() - galley.size() * 0.5;
+    ui.painter().galley(pos, galley, fg);
+}
+
+/// A card: rounded, bordered panel that fills the available width.
+fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    egui::Frame::default()
+        .fill(CARD)
+        .stroke(egui::Stroke::new(1.0_f32, BORDER))
+        .corner_radius(egui::CornerRadius::same(12))
+        .inner_margin(egui::Margin::same(14))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            add(ui)
+        })
+        .inner
+}
+
+fn section(ui: &mut egui::Ui, title: &str, subtitle: &str) {
+    ui.horizontal(|ui| {
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(3.0, 14.0), egui::Sense::hover());
+        ui.painter()
+            .rect_filled(rect, egui::CornerRadius::same(2), ACCENT);
+        ui.add_space(2.0);
+        ui.label(rich(title, 12.5, semibold(), TEXT));
+        ui.add_space(2.0);
+        ui.label(rich(subtitle, 10.5, egui::FontFamily::Proportional, MUTED));
+    });
+    ui.add_space(9.0);
+}
+
+fn pill(selected: bool, text: &str) -> egui::Button<'static> {
+    let mut button = egui::Button::new(
+        egui::RichText::new(text.to_owned())
+            .size(12.0)
+            .color(if selected { WHITE } else { MUTED }),
+    );
+    if selected {
+        button = button.fill(ACCENT);
+    }
+    button
+}
+
+fn action_button_sized(
+    ui: &mut egui::Ui,
+    label: &str,
+    size: egui::Vec2,
+    fill: egui::Color32,
+    hover: egui::Color32,
+) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    let color = if response.hovered() { hover } else { fill };
+    let painter = ui.painter();
+    painter.rect_filled(rect, egui::CornerRadius::same(8), color);
+    painter.text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        label,
+        egui::FontId::proportional(14.0),
+        WHITE,
+    );
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+fn paint_logo(painter: &egui::Painter, rect: egui::Rect) {
+    painter.rect_filled(rect, egui::CornerRadius::same(10), BLUE);
+    let c = rect.center() - egui::vec2(1.5, 1.5);
+    let radius = rect.width() * 0.26;
+    painter.circle_stroke(c, radius, egui::Stroke::new(1.8_f32, WHITE));
+    painter.line_segment(
+        [c - egui::vec2(radius, 0.0), c + egui::vec2(radius, 0.0)],
+        egui::Stroke::new(1.3_f32, WHITE),
+    );
+    let meridian: Vec<egui::Pos2> = (0..=28)
+        .map(|i| {
+            let t = i as f32 / 28.0 * std::f32::consts::TAU;
+            c + egui::vec2(radius * 0.42 * t.sin(), -radius * t.cos())
+        })
+        .collect();
+    painter.add(egui::Shape::line(meridian, egui::Stroke::new(1.3_f32, WHITE)));
+
+    let badge = rect.right_bottom() - egui::vec2(8.5, 8.5);
+    painter.circle_filled(badge, 6.5, GREEN);
+    let check = vec![
+        badge + egui::vec2(-3.0, 0.0),
+        badge + egui::vec2(-0.9, 2.2),
+        badge + egui::vec2(3.1, -2.4),
+    ];
+    painter.add(egui::Shape::line(check, egui::Stroke::new(1.7_f32, WHITE)));
+}
+
+fn paint_radar(painter: &egui::Painter, rect: egui::Rect, active: bool, time: f64) {
+    let center = rect.center();
+    let radius = rect.width() * 0.5 - 2.0;
+    for ring in 1..=3 {
+        painter.circle_stroke(
+            center,
+            radius * ring as f32 / 3.0,
+            egui::Stroke::new(1.0_f32, tint(ACCENT, 34)),
+        );
+    }
+    painter.circle_stroke(center, radius, egui::Stroke::new(1.5_f32, tint(ACCENT, 80)));
+
+    let angle = if active {
+        (time * 1.6) as f32
+    } else {
+        -0.7
+    };
+    let direction = egui::vec2(angle.cos(), angle.sin());
+    painter.line_segment(
+        [center, center + direction * radius],
+        egui::Stroke::new(2.0_f32, tint(ACCENT, if active { 190 } else { 90 })),
+    );
+
+    for (offset, color) in [
+        (egui::vec2(radius * 0.42, -radius * 0.28), GREEN),
+        (egui::vec2(-radius * 0.5, radius * 0.36), tint(ACCENT, 220)),
+        (egui::vec2(radius * 0.12, radius * 0.55), ORANGE),
+    ] {
+        painter.circle_filled(center + offset, 3.0, color);
+        painter.circle_stroke(center + offset, 6.0, egui::Stroke::new(1.0_f32, tint(color, 70)));
+    }
+}
+
+fn latency_color(ms: f64) -> egui::Color32 {
+    if ms < 300.0 {
+        GREEN
+    } else if ms < 800.0 {
+        TEXT
+    } else {
+        ORANGE
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// App state
+// ---------------------------------------------------------------------------------------------
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Preset {
+    Cloudflare,
+    Google,
+    Custom,
+}
+
+impl Preset {
+    const ALL: [Preset; 3] = [Preset::Cloudflare, Preset::Google, Preset::Custom];
+
+    fn label(self) -> &'static str {
+        match self {
+            Preset::Cloudflare => "Cloudflare (clean IPs)",
+            Preset::Google => "Google",
+            Preset::Custom => "Custom domain",
+        }
+    }
+
+    fn short_label(self) -> &'static str {
+        match self {
+            Preset::Cloudflare => "Cloudflare",
+            Preset::Google => "Google",
+            Preset::Custom => "Custom",
+        }
+    }
+
+    /// (sni, path, expected text, require expected text)
+    fn defaults(self) -> (&'static str, &'static str, &'static str, bool) {
+        match self {
+            Preset::Cloudflare => ("www.cloudflare.com", "/cdn-cgi/trace", "colo=", true),
+            Preset::Google => ("www.google.com", "/generate_204", "", false),
+            Preset::Custom => ("", "/", "", false),
+        }
+    }
+}
+
+/// Snapshot of the UI settings handed over to the scan worker thread.
+struct ScanRequest {
+    inputs: String,
+    sni: String,
+    host: String,
+    path: String,
+    expect: String,
+    require_expect: bool,
+    mode: Mode,
+    ports: String,
+    concurrency: usize,
+    timeout_ms: u64,
+    limit: Option<usize>,
+    random: bool,
+}
+
+enum ScanMsg {
+    Started {
+        detail: String,
+        total_targets: u64,
+    },
+    Record(Record),
+    Finished {
+        elapsed_s: f64,
+        cancelled: bool,
+        total_targets: u64,
+    },
+    Failed(String),
+}
+
+enum Notice {
+    Info(String),
+    Error(String),
+}
+
+struct ScannerApp {
+    // --- settings ---
+    inputs: String,
+    preset: Preset,
+    sni: String,
+    host: String,
+    path: String,
+    expect: String,
+    require_expect: bool,
+    mode: Mode,
+    ports: String,
+    concurrency: usize,
+    timeout_ms: u64,
+    limit_enabled: bool,
+    limit: usize,
+    random: bool,
+
+    // --- scan runtime ---
+    scanning: bool,
+    stopping: bool,
+    cancel: Arc<AtomicBool>,
+    rx: Option<Receiver<ScanMsg>>,
+    started: Option<Instant>,
+
+    // --- stats / results ---
+    detail: String,
+    total_targets: u64,
+    done: u64,
+    ok_results: Vec<Record>,
+    fails: [u64; 5], // tcp, tls, http, status, expect
+    other_fails: u64,
+    elapsed_s: f64,
+    cancelled: bool,
+    finished_once: bool,
+
+    // --- user feedback ---
+    message: Option<Notice>,
+}
+
+impl ScannerApp {
+    fn new() -> Self {
+        let (sni, path, expect, require_expect) = Preset::Cloudflare.defaults();
+        Self {
+            inputs: CLOUDFLARE_V4.to_string(),
+            preset: Preset::Cloudflare,
+            sni: sni.to_string(),
+            host: String::new(),
+            path: path.to_string(),
+            expect: expect.to_string(),
+            require_expect,
+            mode: Mode::Http,
+            ports: "443".to_string(),
+            concurrency: 64,
+            timeout_ms: 3000,
+            limit_enabled: true,
+            limit: 1000,
+            random: true,
+            scanning: false,
+            stopping: false,
+            cancel: Arc::new(AtomicBool::new(false)),
+            rx: None,
+            started: None,
+            detail: String::new(),
+            total_targets: 0,
+            done: 0,
+            ok_results: Vec::new(),
+            fails: [0; 5],
+            other_fails: 0,
+            elapsed_s: 0.0,
+            cancelled: false,
+            finished_once: false,
+            message: None,
+        }
+    }
+
+    fn apply_preset(&mut self, preset: Preset) {
+        self.preset = preset;
+        let (sni, path, expect, require_expect) = preset.defaults();
+        self.sni = sni.to_string();
+        self.host.clear();
+        self.path = path.to_string();
+        self.expect = expect.to_string();
+        self.require_expect = require_expect;
+        self.message = None;
+    }
+
+    fn reset_results(&mut self) {
+        if self.scanning {
+            return;
+        }
+        self.detail.clear();
+        self.total_targets = 0;
+        self.done = 0;
+        self.ok_results.clear();
+        self.fails = [0; 5];
+        self.other_fails = 0;
+        self.elapsed_s = 0.0;
+        self.cancelled = false;
+        self.finished_once = false;
+        self.started = None;
+        self.message = None;
+    }
+
+    fn start_scan(&mut self, ctx: &egui::Context) {
+        if self.scanning {
+            return;
+        }
+        let req = ScanRequest {
+            inputs: self.inputs.clone(),
+            sni: self.sni.clone(),
+            host: self.host.clone(),
+            path: self.path.clone(),
+            expect: self.expect.clone(),
+            require_expect: self.require_expect,
+            mode: self.mode,
+            ports: self.ports.clone(),
+            concurrency: self.concurrency,
+            timeout_ms: self.timeout_ms,
+            limit: if self.limit_enabled { Some(self.limit) } else { None },
+            random: self.random,
+        };
+
+        let (tx, rx) = mpsc::channel::<ScanMsg>();
+        self.rx = Some(rx);
+        self.scanning = true;
+        self.stopping = false;
+        self.cancel = Arc::new(AtomicBool::new(false));
+        self.started = None;
+        self.total_targets = 0;
+        self.done = 0;
+        self.ok_results.clear();
+        self.fails = [0; 5];
+        self.other_fails = 0;
+        self.elapsed_s = 0.0;
+        self.cancelled = false;
+        self.finished_once = false;
+        self.detail.clear();
+        self.message = None;
+
+        let cancel = Arc::clone(&self.cancel);
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let runtime = tokio::runtime::Builder::new_multi_thread()
+                .worker_threads(2)
+                .enable_all()
+                .build();
+            match runtime {
+                Ok(rt) => rt.block_on(scan_worker(req, tx.clone(), cancel, ctx.clone())),
+                Err(err) => {
+                    let _ = tx.send(ScanMsg::Failed(format!(
+                        "Cannot start the async runtime: {}",
+                        err
+                    )));
+                    ctx.request_repaint();
+                }
+            }
+        });
+    }
+
+    fn poll_messages(&mut self, ctx: &egui::Context) {
+        let Some(rx) = self.rx.take() else {
+            return;
+        };
+        let mut finished = false;
+        loop {
+            match rx.try_recv() {
+                Ok(ScanMsg::Started {
+                    detail,
+                    total_targets,
+                }) => {
+                    self.detail = detail;
+                    self.total_targets = total_targets;
+                    self.started = Some(Instant::now());
+                }
+                Ok(ScanMsg::Record(rec)) => {
+                    self.done += 1;
+                    if rec.ok {
+                        self.ok_results.push(rec);
+                    } else {
+                        match rec.fail_stage() {
+                            "tcp" => self.fails[0] += 1,
+                            "tls" => self.fails[1] += 1,
+                            "http" => self.fails[2] += 1,
+                            "status" => self.fails[3] += 1,
+                            "expect" => self.fails[4] += 1,
+                            _ => self.other_fails += 1,
+                        }
+                    }
+                }
+                Ok(ScanMsg::Finished {
+                    elapsed_s,
+                    cancelled,
+                    total_targets,
+                }) => {
+                    self.elapsed_s = elapsed_s;
+                    self.cancelled = cancelled;
+                    if total_targets > 0 {
+                        self.total_targets = total_targets;
+                    }
+                    finished = true;
+                    break;
+                }
+                Ok(ScanMsg::Failed(err)) => {
+                    self.message = Some(Notice::Error(err));
+                    finished = true;
+                    break;
+                }
+                Err(mpsc::TryRecvError::Empty) => break,
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    finished = true;
+                    break;
+                }
+            }
+        }
+
+        if finished {
+            self.scanning = false;
+            self.stopping = false;
+            self.finished_once = true;
+            self.rx = None;
+            self.ok_results.sort_by(|a, b| {
+                a.latency_ms
+                    .unwrap_or(f64::MAX)
+                    .partial_cmp(&b.latency_ms.unwrap_or(f64::MAX))
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
+        } else {
+            self.rx = Some(rx);
+        }
+        if self.scanning {
+            ctx.request_repaint_after(Duration::from_millis(100));
+        }
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // Header
+    // -----------------------------------------------------------------------------------------
+
+    fn header_ui(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            let (rect, _) = ui.allocate_exact_size(egui::vec2(38.0, 38.0), egui::Sense::hover());
+            paint_logo(ui.painter(), rect);
+            ui.add_space(10.0);
+            ui.vertical(|ui| {
+                ui.add_space(1.0);
+                ui.label(rich("IP Scanner", 22.0, semibold(), TEXT));
+                ui.label(rich(
+                    "Clean / white IP finder",
+                    11.5,
+                    egui::FontFamily::Proportional,
+                    MUTED,
+                ));
+            });
+
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if self.scanning {
+                    let stop = action_button_sized(
+                        ui,
+                        if self.stopping { "Stopping..." } else { "Stop scan" },
+                        egui::vec2(118.0, 32.0),
+                        egui::Color32::from_rgb(190, 30, 45),
+                        egui::Color32::from_rgb(220, 38, 38),
+                    );
+                    if stop.clicked() && !self.stopping {
+                        self.cancel.store(true, Ordering::Relaxed);
+                        self.stopping = true;
+                    }
+                } else if action_button_sized(
+                    ui,
+                    "Start scan",
+                    egui::vec2(118.0, 32.0),
+                    BLUE,
+                    BLUE_HOVER,
+                )
+                .clicked()
+                {
+                    self.start_scan(ui.ctx());
+                }
+
+                ui.add_space(8.0);
+                let (status, color) = if self.scanning {
+                    (
+                        if self.stopping { "Stopping" } else { "Scanning" },
+                        ORANGE,
+                    )
+                } else if self.finished_once {
+                    (
+                        if self.cancelled { "Cancelled" } else { "Done" },
+                        if self.cancelled { ORANGE } else { GREEN },
+                    )
+                } else {
+                    ("Ready", MUTED)
+                };
+                chip(ui, status, color, tint(color, 30));
+                ui.add_space(4.0);
+                chip(ui, &format!("v{}", APP_VERSION), MUTED, FIELD);
+                if self.scanning {
+                    ui.add_space(4.0);
+                    ui.spinner();
+                }
+            });
+        });
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // Settings (left)
+    // -----------------------------------------------------------------------------------------
+
+    fn settings_ui(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(2.0);
+
+        card(ui, |ui| {
+            section(ui, "TARGETS", "IPs and CIDR ranges");
+            ui.add(
+                egui::TextEdit::multiline(&mut self.inputs)
+                    .desired_rows(4)
+                    .desired_width(f32::INFINITY)
+                    .font(egui::TextStyle::Monospace)
+                    .hint_text("104.16.0.0/24\n1.1.1.1, 8.8.8.8"),
+            );
+            ui.add_space(8.0);
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .add(egui::Button::new(rich(
+                        "Cloudflare ranges",
+                        12.0,
+                        egui::FontFamily::Proportional,
+                        TEXT,
+                    )))
+                    .on_hover_text("Fill the box with Cloudflare's official IPv4 ranges")
+                    .clicked()
+                {
+                    self.inputs = CLOUDFLARE_V4.to_string();
+                    self.message = None;
+                }
+                if ui
+                    .add(egui::Button::new(rich(
+                        "Load file...",
+                        12.0,
+                        egui::FontFamily::Proportional,
+                        TEXT,
+                    )))
+                    .on_hover_text("Load IPs / CIDRs from a text file")
+                    .clicked()
+                {
+                    if let Some(path) = rfd::FileDialog::new()
+                        .add_filter("Text / list", &["txt", "list", "csv", "conf"])
+                        .add_filter("All files", &["*"])
+                        .pick_file()
+                    {
+                        match std::fs::read(&path) {
+                            Ok(bytes) => {
+                                self.inputs = String::from_utf8_lossy(&bytes)
+                                    .trim_start_matches('\u{feff}')
+                                    .to_string();
+                                self.message = None;
+                            }
+                            Err(err) => {
+                                self.message = Some(Notice::Error(format!(
+                                    "Cannot read {}: {}",
+                                    path.display(),
+                                    err
+                                )));
+                            }
+                        }
+                    }
+                }
+                if ui
+                    .add(egui::Button::new(rich(
+                        "Clear",
+                        12.0,
+                        egui::FontFamily::Proportional,
+                        MUTED,
+                    )))
+                    .clicked()
+                {
+                    self.inputs.clear();
+                }
+            });
+        });
+
+        ui.add_space(10.0);
+
+        card(ui, |ui| {
+            section(ui, "PROBE", "What counts as working");
+
+            ui.columns(3, |columns| {
+                for (index, preset) in Preset::ALL.iter().enumerate() {
+                    let selected = self.preset == *preset;
+                    let response = columns[index].add_sized(
+                        [columns[index].available_width(), 30.0],
+                        pill(selected, preset.short_label()),
+                    );
+                    if response.clicked() && !selected {
+                        self.apply_preset(*preset);
+                    }
+                    response.on_hover_text(preset.label());
+                }
+            });
+
+            ui.add_space(8.0);
+
+            ui.columns(3, |columns| {
+                for (index, (mode, hint)) in [
+                    (
+                        Mode::Http,
+                        "Full HTTPS probe: TCP + TLS + HTTP 2xx/3xx (+ expected text)",
+                    ),
+                    (Mode::Tls, "TCP connect + TLS handshake with the SNI"),
+                    (Mode::Tcp, "Only check whether the TCP port is reachable"),
+                ]
+                .iter()
+                .enumerate()
+                {
+                    let selected = self.mode == *mode;
+                    let response = columns[index].add_sized(
+                        [columns[index].available_width(), 30.0],
+                        pill(selected, mode.as_str().to_uppercase().as_str()),
+                    );
+                    if response.clicked() {
+                        self.mode = *mode;
+                    }
+                    response.on_hover_text(*hint);
+                }
+            });
+
+            if self.mode == Mode::Tcp {
+                ui.add_space(6.0);
+                ui.label(rich(
+                    "TCP mode ignores SNI / Host / Path / expected text.",
+                    10.5,
+                    egui::FontFamily::Proportional,
+                    ORANGE,
+                ));
+            }
+
+            ui.add_space(9.0);
+            egui::Grid::new("probe_grid")
+                .num_columns(2)
+                .spacing([10.0, 7.0])
+                .show(ui, |ui| {
+                    ui.label(rich(
+                        "SNI",
+                        11.5,
+                        egui::FontFamily::Proportional,
+                        MUTED,
+                    ));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.sni)
+                            .desired_width(f32::INFINITY)
+                            .hint_text("www.cloudflare.com"),
+                    );
+                    ui.end_row();
+
+                    ui.label(rich(
+                        "Host",
+                        11.5,
+                        egui::FontFamily::Proportional,
+                        MUTED,
+                    ));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.host)
+                            .desired_width(f32::INFINITY)
+                            .hint_text("(same as SNI)"),
+                    );
+                    ui.end_row();
+
+                    ui.label(rich(
+                        "Path",
+                        11.5,
+                        egui::FontFamily::Proportional,
+                        MUTED,
+                    ));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.path)
+                            .desired_width(f32::INFINITY)
+                            .hint_text("/cdn-cgi/trace"),
+                    );
+                    ui.end_row();
+                });
+
+            ui.add_space(8.0);
+            ui.checkbox(&mut self.require_expect, "Require text in response");
+            if self.require_expect {
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.expect)
+                        .desired_width(f32::INFINITY)
+                        .hint_text("colo="),
+                );
+            }
+        });
+
+        ui.add_space(10.0);
+
+        card(ui, |ui| {
+            section(ui, "OPTIONS", "Speed and limits");
+            egui::Grid::new("opt_grid")
+                .num_columns(2)
+                .spacing([10.0, 7.0])
+                .show(ui, |ui| {
+                    ui.label(rich(
+                        "Ports",
+                        11.5,
+                        egui::FontFamily::Proportional,
+                        MUTED,
+                    ));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.ports)
+                            .desired_width(f32::INFINITY)
+                            .hint_text("443,2053,8443"),
+                    );
+                    ui.end_row();
+
+                    ui.label(rich(
+                        "Concurrency",
+                        11.5,
+                        egui::FontFamily::Proportional,
+                        MUTED,
+                    ));
+                    ui.add(egui::Slider::new(&mut self.concurrency, 1..=256));
+                    ui.end_row();
+
+                    ui.label(rich(
+                        "Timeout",
+                        11.5,
+                        egui::FontFamily::Proportional,
+                        MUTED,
+                    ));
+                    ui.add(
+                        egui::DragValue::new(&mut self.timeout_ms)
+                            .range(100..=30_000)
+                            .speed(50.0)
+                            .suffix(" ms"),
+                    );
+                    ui.end_row();
+                });
+
+            ui.add_space(7.0);
+            ui.checkbox(&mut self.random, "Random sample")
+                .on_hover_text("Pick distinct random IPs instead of scanning sequentially");
+            ui.horizontal(|ui| {
+                ui.checkbox(&mut self.limit_enabled, "Limit IPs");
+                ui.add_enabled(
+                    self.limit_enabled,
+                    egui::DragValue::new(&mut self.limit)
+                        .range(1..=1_000_000)
+                        .speed(10.0),
+                );
+                if !self.limit_enabled && self.random {
+                    ui.label(rich(
+                        "(default 1000)",
+                        10.5,
+                        egui::FontFamily::Proportional,
+                        MUTED,
+                    ));
+                }
+            });
+        });
+
+        if let Some(message) = &self.message {
+            ui.add_space(8.0);
+            match message {
+                Notice::Info(text) => {
+                    ui.label(rich(text, 11.5, egui::FontFamily::Proportional, GREEN));
+                }
+                Notice::Error(text) => {
+                    ui.label(rich(text, 11.5, egui::FontFamily::Proportional, RED));
+                }
+            }
+        }
+
+        ui.add_space(6.0);
+        ui.label(rich(
+            "Direct-to-IP probing · no DNS lookups",
+            10.5,
+            egui::FontFamily::Proportional,
+            tint(MUTED, 170),
+        ));
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // Results (right)
+    // -----------------------------------------------------------------------------------------
+
+    fn results_ui(&mut self, ui: &mut egui::Ui) {
+        let live_elapsed = self
+            .started
+            .map(|t| t.elapsed().as_secs_f64())
+            .unwrap_or(0.0);
+        let elapsed = if self.scanning {
+            live_elapsed
+        } else {
+            self.elapsed_s
+        };
+        let total = self.total_targets.max(self.done);
+        let fraction = if total > 0 {
+            (self.done as f32 / total as f32).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+
+        ui.horizontal(|ui| {
+            ui.label(rich("Results", 20.0, semibold(), TEXT));
+            ui.add_space(4.0);
+            let ok_count = self.ok_results.len() as u64;
+            chip(
+                ui,
+                &format!("{} working", commas(ok_count as u128)),
+                if ok_count > 0 { GREEN } else { MUTED },
+                tint(if ok_count > 0 { GREEN } else { MUTED }, 26),
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let has_results = !self.ok_results.is_empty();
+                if ui
+                    .add_enabled(
+                        has_results,
+                        egui::Button::new(rich(
+                            "Save JSON",
+                            12.0,
+                            egui::FontFamily::Proportional,
+                            TEXT,
+                        )),
+                    )
+                    .on_hover_text("Save full details for every working IP")
+                    .clicked()
+                {
+                    self.export_json();
+                }
+                if ui
+                    .add_enabled(
+                        has_results,
+                        egui::Button::new(rich(
+                            "Save TXT",
+                            12.0,
+                            egui::FontFamily::Proportional,
+                            TEXT,
+                        )),
+                    )
+                    .on_hover_text("Save working IPs as ip:port lines, fastest first")
+                    .clicked()
+                {
+                    self.export_txt();
+                }
+                if ui
+                    .add_enabled(
+                        has_results,
+                        egui::Button::new(rich(
+                            "Copy all",
+                            12.0,
+                            egui::FontFamily::Proportional,
+                            TEXT,
+                        )),
+                    )
+                    .on_hover_text("Copy every working ip:port to the clipboard")
+                    .clicked()
+                {
+                    let text = self
+                        .ok_results
+                        .iter()
+                        .map(|rec| rec.addr())
+                        .collect::<Vec<_>>()
+                        .join("\n");
+                    let count = self.ok_results.len();
+                    ui.ctx().copy_text(text);
+                    self.message =
+                        Some(Notice::Info(format!("Copied {} addresses to the clipboard", count)));
+                }
+                if ui
+                    .add_enabled(
+                        !self.scanning && (self.done > 0 || self.finished_once),
+                        egui::Button::new(rich(
+                            "Reset",
+                            12.0,
+                            egui::FontFamily::Proportional,
+                            MUTED,
+                        )),
+                    )
+                    .on_hover_text("Clear the table and counters")
+                    .clicked()
+                {
+                    self.reset_results();
+                }
+            });
+        });
+
+        ui.add_space(10.0);
+
+        card(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(rich("Scan progress", 12.0, semibold(), TEXT));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let percent = if total > 0 {
+                        format!("{:.0}%", fraction * 100.0)
+                    } else {
+                        "0%".to_string()
+                    };
+                    ui.label(rich(percent, 13.0, semibold(), ACCENT));
+                    ui.label(rich(
+                        &format!(
+                            "{} / {}",
+                            commas(self.done as u128),
+                            commas(total as u128)
+                        ),
+                        11.0,
+                        egui::FontFamily::Proportional,
+                        MUTED,
+                    ));
+                });
+            });
+            ui.add_space(6.0);
+            ui.add(
+                egui::ProgressBar::new(fraction)
+                    .desired_height(16.0)
+                    .fill(ACCENT)
+                    .text(if self.scanning { "scanning..." } else { "" }),
+            );
+            ui.add_space(12.0);
+
+            let ok_count = self.ok_results.len() as u64;
+            let failed = self.done.saturating_sub(ok_count);
+            let speed = if elapsed > 0.05 {
+                self.done as f64 / elapsed
+            } else {
+                0.0
+            };
+            let spacing = 8.0;
+            let width = ((ui.available_width() - spacing * 3.0) / 4.0).max(80.0);
+            ui.horizontal(|ui| {
+                stat_card(ui, width, "WORKING", &commas(ok_count as u128), GREEN);
+                ui.add_space(spacing);
+                stat_card(ui, width, "FAILED", &commas(failed as u128), RED);
+                ui.add_space(spacing);
+                stat_card(ui, width, "SPEED", &format!("{:.0}/s", speed), ACCENT);
+                ui.add_space(spacing);
+                stat_card(ui, width, "ELAPSED", &format!("{:.1}s", elapsed), PURPLE);
+            });
+
+            if self.done > 0 {
+                ui.add_space(9.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(rich(
+                        "Failures",
+                        10.5,
+                        egui::FontFamily::Proportional,
+                        MUTED,
+                    ));
+                    for (label, value) in [
+                        ("TCP", self.fails[0]),
+                        ("TLS", self.fails[1]),
+                        ("HTTP", self.fails[2]),
+                        ("Blocked", self.fails[3]),
+                        ("Expected", self.fails[4]),
+                    ] {
+                        if value > 0 {
+                            chip(
+                                ui,
+                                &format!("{} {}", label, commas(value as u128)),
+                                MUTED,
+                                tint(MUTED, 18),
+                            );
+                        }
+                    }
+                    if self.other_fails > 0 {
+                        chip(
+                            ui,
+                            &format!("Other {}", commas(self.other_fails as u128)),
+                            MUTED,
+                            tint(MUTED, 18),
+                        );
+                    }
+                });
+            }
+            if !self.detail.is_empty() {
+                ui.add_space(4.0);
+                ui.label(rich(
+                    &self.detail,
+                    10.5,
+                    egui::FontFamily::Proportional,
+                    tint(MUTED, 210),
+                ));
+            }
+        });
+
+        ui.add_space(12.0);
+
+        if self.ok_results.is_empty() {
+            empty_state(ui, self.scanning, self.finished_once, self.cancelled);
+            return;
+        }
+
+        card(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(rich("Working IPs", 13.0, semibold(), TEXT));
+                ui.label(rich(
+                    "fastest first",
+                    10.5,
+                    egui::FontFamily::Proportional,
+                    MUTED,
+                ));
+            });
+            ui.add_space(6.0);
+
+            let row_height = egui::TextStyle::Body.resolve(ui.style()).size + 13.0;
+            TableBuilder::new(ui)
+                .striped(true)
+                .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
+                .column(Column::exact(30.0))
+                .column(Column::exact(190.0))
+                .column(Column::exact(62.0))
+                .column(Column::exact(56.0))
+                .column(Column::exact(56.0))
+                .column(Column::exact(56.0))
+                .column(Column::exact(64.0))
+                .column(Column::remainder())
+                .header(26.0, |mut header| {
+                    for title in ["#", "ADDRESS", "TOTAL", "TCP", "TLS", "HTTP", "STATUS", "INFO"] {
+                        header.col(|ui| {
+                            ui.label(rich(
+                                title,
+                                9.5,
+                                egui::FontFamily::Proportional,
+                                tint(MUTED, 220),
+                            ));
+                        });
+                    }
+                })
+                .body(|body| {
+                    body.rows(row_height, self.ok_results.len(), |mut row| {
+                        let index = row.index();
+                        let rec = &self.ok_results[index];
+                        row.col(|ui| {
+                            ui.label(rich(
+                                (index + 1).to_string(),
+                                11.0,
+                                egui::FontFamily::Proportional,
+                                tint(MUTED, 190),
+                            ));
+                        });
+                        row.col(|ui| {
+                            ui.label(rich(
+                                rec.addr(),
+                                12.5,
+                                egui::FontFamily::Monospace,
+                                TEXT,
+                            ));
+                        });
+                        row.col(|ui| {
+                            let color = rec
+                                .latency_ms
+                                .map(latency_color)
+                                .unwrap_or(MUTED);
+                            ui.label(rich(
+                                fmt_ms(rec.latency_ms),
+                                12.0,
+                                egui::FontFamily::Proportional,
+                                color,
+                            ));
+                        });
+                        for value in [rec.tcp_ms, rec.tls_ms, rec.http_ms] {
+                            row.col(|ui| {
+                                ui.label(rich(
+                                    fmt_ms(value),
+                                    11.5,
+                                    egui::FontFamily::Proportional,
+                                    tint(TEXT, 215),
+                                ));
+                            });
+                        }
+                        row.col(|ui| match rec.status {
+                            Some(status) => {
+                                let color = if (200..400).contains(&status) { GREEN } else { RED };
+                                chip(ui, &status.to_string(), color, tint(color, 26));
+                            }
+                            None => {
+                                ui.label(rich(
+                                    "—",
+                                    11.5,
+                                    egui::FontFamily::Proportional,
+                                    MUTED,
+                                ));
+                            }
+                        });
+                        row.col(|ui| {
+                            if let Some(colo) = &rec.colo {
+                                chip(
+                                    ui,
+                                    &format!("colo {}", colo),
+                                    ACCENT,
+                                    tint(ACCENT, 24),
+                                );
+                            }
+                            if let Some(server) = &rec.server {
+                                chip(
+                                    ui,
+                                    &format!("server {}", server),
+                                    MUTED,
+                                    tint(MUTED, 18),
+                                );
+                            }
+                            if rec.colo.is_none() && rec.server.is_none() {
+                                ui.label(rich(
+                                    "—",
+                                    11.5,
+                                    egui::FontFamily::Proportional,
+                                    tint(MUTED, 160),
+                                ));
+                            }
+                        });
+                    });
+                });
+        });
+    }
+
+    fn export_txt(&mut self) {
+        if self.ok_results.is_empty() {
+            return;
+        }
+        let Some(path) = rfd::FileDialog::new()
+            .set_file_name("clean-ips.txt")
+            .add_filter("Text", &["txt"])
+            .save_file()
+        else {
+            return;
+        };
+        let mut text = String::new();
+        for rec in &self.ok_results {
+            text.push_str(&rec.addr());
+            text.push('\n');
+        }
+        match std::fs::write(&path, text) {
+            Ok(()) => {
+                self.message = Some(Notice::Info(format!(
+                    "Saved {} working IPs to {}",
+                    self.ok_results.len(),
+                    path.display()
+                )));
+            }
+            Err(err) => {
+                self.message = Some(Notice::Error(format!(
+                    "Cannot write {}: {}",
+                    path.display(),
+                    err
+                )));
+            }
+        }
+    }
+
+    fn export_json(&mut self) {
+        if self.ok_results.is_empty() {
+            return;
+        }
+        let Some(path) = rfd::FileDialog::new()
+            .set_file_name("ip-scanner-results.json")
+            .add_filter("JSON", &["json"])
+            .save_file()
+        else {
+            return;
+        };
+        let result = serde_json::to_string_pretty(&self.ok_results)
+            .map(|mut json| {
+                json.push('\n');
+                json
+            })
+            .map_err(|e| format!("Cannot serialize results: {}", e))
+            .and_then(|json| {
+                std::fs::write(&path, json).map_err(|e| format!("Cannot write {}: {}", path.display(), e))
+            });
+        match result {
+            Ok(()) => {
+                self.message = Some(Notice::Info(format!(
+                    "Saved {} working IPs to {}",
+                    self.ok_results.len(),
+                    path.display()
+                )));
+            }
+            Err(err) => {
+                self.message = Some(Notice::Error(err));
+            }
+        }
+    }
+}
+
+fn stat_card(ui: &mut egui::Ui, width: f32, label: &str, value: &str, color: egui::Color32) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 64.0), egui::Sense::hover());
+    let painter = ui.painter();
+    painter.rect_filled(rect, egui::CornerRadius::same(10), FIELD);
+    painter.rect_stroke(
+        rect,
+        egui::CornerRadius::same(10),
+        egui::Stroke::new(1.0_f32, tint(color, 40)),
+        egui::StrokeKind::Inside,
+    );
+    painter.text(
+        rect.left_top() + egui::vec2(12.0, 11.0),
+        egui::Align2::LEFT_TOP,
+        label,
+        egui::FontId::proportional(9.5),
+        MUTED,
+    );
+    painter.text(
+        rect.left_bottom() + egui::vec2(12.0, -10.0),
+        egui::Align2::LEFT_BOTTOM,
+        value,
+        egui::FontId::proportional(21.0),
+        color,
+    );
+}
+
+fn empty_state(ui: &mut egui::Ui, scanning: bool, finished: bool, cancelled: bool) {
+    let height = ui.available_height().max(280.0);
+    ui.allocate_ui_with_layout(
+        egui::vec2(ui.available_width(), height),
+        egui::Layout::top_down(egui::Align::Center),
+        |ui| {
+            ui.add_space(46.0);
+            let (rect, _) = ui.allocate_exact_size(egui::vec2(110.0, 110.0), egui::Sense::hover());
+            let time = ui.input(|input| input.time);
+            paint_radar(ui.painter(), rect, scanning, time);
+            ui.add_space(16.0);
+
+            if scanning {
+                ui.label(rich("Scanning...", 18.0, semibold(), TEXT));
+                ui.add_space(4.0);
+                ui.label(rich(
+                    "Working IPs will appear here the moment they are found.",
+                    12.0,
+                    egui::FontFamily::Proportional,
+                    MUTED,
+                ));
+                ui.add_space(10.0);
+                ui.spinner();
+            } else if finished && cancelled {
+                ui.label(rich("Scan cancelled", 18.0, semibold(), ORANGE));
+                ui.add_space(4.0);
+                ui.label(rich(
+                    "Results collected before stopping are kept above.",
+                    12.0,
+                    egui::FontFamily::Proportional,
+                    MUTED,
+                ));
+            } else if finished {
+                ui.label(rich("No working IPs found", 18.0, semibold(), RED));
+                ui.add_space(4.0);
+                ui.label(rich(
+                    "Try another preset / SNI / path, a longer timeout, more targets, or check your network.",
+                    12.0,
+                    egui::FontFamily::Proportional,
+                    MUTED,
+                ));
+            } else {
+                ui.label(rich("Ready to scan", 18.0, semibold(), TEXT));
+                ui.add_space(4.0);
+                ui.label(rich(
+                    "Configure targets on the left, then press Start scan.",
+                    12.0,
+                    egui::FontFamily::Proportional,
+                    MUTED,
+                ));
+                ui.add_space(8.0);
+                chip(
+                    ui,
+                    "Cloudflare ranges · random 1000 IPs · port 443 · HTTPS probe",
+                    MUTED,
+                    FIELD,
+                );
+            }
+        },
+    );
+}
+
+impl eframe::App for ScannerApp {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.poll_messages(ctx);
+
+        egui::TopBottomPanel::top("header")
+            .frame(
+                egui::Frame::default()
+                    .fill(HEADER)
+                    .inner_margin(egui::Margin {
+                        left: 18,
+                        right: 18,
+                        top: 11,
+                        bottom: 11,
+                    }),
+            )
+            .show(ctx, |ui| {
+                self.header_ui(ui);
+            });
+
+        egui::SidePanel::left("settings")
+            .resizable(false)
+            .exact_width(392.0)
+            .frame(
+                egui::Frame::default()
+                    .fill(SIDEBAR)
+                    .inner_margin(egui::Margin::symmetric(13, 8)),
+            )
+            .show(ctx, |ui| {
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        self.settings_ui(ui);
+                        ui.add_space(12.0);
+                    });
+            });
+
+        egui::CentralPanel::default()
+            .frame(
+                egui::Frame::default()
+                    .fill(BG)
+                    .inner_margin(egui::Margin::same(16)),
+            )
+            .show(ctx, |ui| {
+                // Soft background glows behind the results area.
+                let rect = ui.max_rect();
+                let painter = ui.painter();
+                painter.circle_filled(
+                    rect.right_top() + egui::vec2(-40.0, 30.0),
+                    260.0,
+                    egui::Color32::from_rgba_unmultiplied(37, 99, 235, 12),
+                );
+                painter.circle_filled(
+                    rect.left_bottom() + egui::vec2(60.0, -20.0),
+                    220.0,
+                    egui::Color32::from_rgba_unmultiplied(45, 212, 191, 8),
+                );
+                self.results_ui(ui);
+            });
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Scan worker (runs on a background thread with its own Tokio runtime)
+// ---------------------------------------------------------------------------------------------
+
+fn emit(tx: &Sender<ScanMsg>, ctx: &egui::Context, msg: ScanMsg) {
+    let _ = tx.send(msg);
+    ctx.request_repaint();
+}
+
+fn worker_fail(tx: &Sender<ScanMsg>, ctx: &egui::Context, message: String) {
+    let _ = tx.send(ScanMsg::Failed(message));
+    ctx.request_repaint();
+}
+
+async fn scan_worker(
+    req: ScanRequest,
+    tx: Sender<ScanMsg>,
+    cancel: Arc<AtomicBool>,
+    ctx: egui::Context,
+) {
+    let ranges = match parse_entries(&req.inputs) {
+        Ok(r) => r,
+        Err(err) => return worker_fail(&tx, &ctx, format!("{:#}", err)),
+    };
+    let ports = match parse_ports(&req.ports) {
+        Ok(p) => p,
+        Err(err) => return worker_fail(&tx, &ctx, format!("{:#}", err)),
+    };
+    if req.concurrency == 0 {
+        return worker_fail(&tx, &ctx, "Concurrency must be at least 1.".to_string());
+    }
+    if req.timeout_ms == 0 {
+        return worker_fail(&tx, &ctx, "Timeout must be at least 1 ms.".to_string());
+    }
+    if matches!(req.limit, Some(0)) {
+        return worker_fail(&tx, &ctx, "Limit must be at least 1.".to_string());
+    }
+    let selection = match select_ips(&ranges, req.limit, req.random) {
+        Ok(s) => s,
+        Err(err) => return worker_fail(&tx, &ctx, format!("{:#}", err)),
+    };
+
+    let sni = req.sni.trim().trim_end_matches('.').to_string();
+    if sni.is_empty() {
+        return worker_fail(
+            &tx,
+            &ctx,
+            "SNI is required (e.g. www.cloudflare.com or your own domain).".to_string(),
+        );
+    }
+    let host = if req.host.trim().is_empty() {
+        sni.clone()
+    } else {
+        req.host.trim().trim_end_matches('.').to_string()
+    };
+    let path = req.path.trim().to_string();
+    if !path.starts_with('/') || path.chars().any(|c| c.is_control() || c == ' ') {
+        return worker_fail(
+            &tx,
+            &ctx,
+            "Path must start with '/' and contain no spaces.".to_string(),
+        );
+    }
+    let expect = if req.require_expect && !req.expect.is_empty() {
+        Some(req.expect.clone())
+    } else {
+        None
+    };
+
+    let cfg = match ProbeConfig::new(
+        req.mode,
+        &sni,
+        host,
+        path,
+        expect,
+        Duration::from_millis(req.timeout_ms),
+    ) {
+        Ok(cfg) => Arc::new(cfg),
+        Err(err) => return worker_fail(&tx, &ctx, format!("{:#}", err)),
+    };
+
+    let ip_count = selection.ips.len();
+    let total_targets = (ip_count as u64).saturating_mul(ports.len() as u64);
+    let detail = format!(
+        "{} entries -> {} IPs available  |  {} IPs ({}) x {} port(s) [{}]  |  {} / {}  |  timeout {} ms  |  concurrency {}",
+        commas(ranges.len() as u128),
+        commas(selection.total_ips),
+        commas(ip_count as u128),
+        if req.random { "random sample" } else { "sequential" },
+        ports.len(),
+        ports
+            .iter()
+            .map(|p| p.to_string())
+            .collect::<Vec<_>>()
+            .join(","),
+        req.mode.as_str().to_uppercase(),
+        sni,
+        req.timeout_ms,
+        req.concurrency,
+    );
+    emit(
+        &tx,
+        &ctx,
+        ScanMsg::Started {
+            detail,
+            total_targets,
+        },
+    );
+
+    let started = Instant::now();
+    let ports_for_stream = ports.clone();
+    let stream = stream::iter(selection.ips.into_iter().flat_map(move |ip| {
+        let ports = ports_for_stream.clone();
+        ports.into_iter().map(move |port| SocketAddr::new(ip, port))
+    }))
+    .map(|addr| {
+        let cfg = Arc::clone(&cfg);
+        async move { probe(addr.ip(), addr.port(), cfg).await }
+    });
+
+    let in_flight = stream.buffer_unordered(req.concurrency);
+    futures::pin_mut!(in_flight);
+    let mut was_cancelled = false;
+    while let Some(rec) = in_flight.next().await {
+        if cancel.load(Ordering::Relaxed) {
+            was_cancelled = true;
+            break;
+        }
+        emit(&tx, &ctx, ScanMsg::Record(rec));
+    }
+    if !was_cancelled && cancel.load(Ordering::Relaxed) {
+        was_cancelled = true;
+    }
+
+    emit(
+        &tx,
+        &ctx,
+        ScanMsg::Finished {
+            elapsed_s: started.elapsed().as_secs_f64(),
+            cancelled: was_cancelled,
+            total_targets,
+        },
+    );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Small helpers
+// ---------------------------------------------------------------------------------------------
+
+fn fmt_ms(value: Option<f64>) -> String {
+    match value {
+        Some(ms) => format!("{:.0} ms", ms),
+        None => "—".to_string(),
+    }
+}
+
+/// Format an integer with thousands separators (e.g. 4919552 -> "4,919,552").
+fn commas(n: u128) -> String {
+    let digits = n.to_string();
+    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
+    for (i, ch) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(ch);
+    }
+    out
+}
+
+// --- Programmatic window icon (blue rounded square, globe + green check badge) ----------------
+
+fn build_icon() -> egui::IconData {
+    let size = 64usize;
+    let mut rgba = vec![0u8; size * size * 4];
+    for y in 0..size {
+        for x in 0..size {
+            let fx = x as f32 + 0.5;
+            let fy = y as f32 + 0.5;
+            if !rounded_rect(fx, fy, 2.0, 2.0, 60.0, 60.0, 13.0) {
+                continue;
+            }
+            let t = ((fx + fy) / 124.0).clamp(0.0, 1.0);
+            let mut col = [
+                lerp(37.0, 14.0, t),
+                lerp(99.0, 165.0, t),
+                lerp(235.0, 233.0, t),
+                255.0,
+            ];
+
+            let white = [255.0, 255.0, 255.0, 255.0];
+            let pen = 1.7;
+            let d = ((fx - 31.0).powi(2) + (fy - 31.0).powi(2)).sqrt();
+            // globe outline + meridian + equator
+            if (d - 16.5).abs() < pen
+                || (fy - 31.0).abs() < pen && (fx - 31.0).abs() < 16.5
+                || {
+                    let e = ((fx - 31.0) / 7.8).powi(2) + ((fy - 31.0) / 16.5).powi(2);
+                    (e - 1.0).abs() < 0.085 && d < 17.0
+                }
+            {
+                col = white;
+            }
+
+            // green badge + white check mark
+            let bd = ((fx - 46.0).powi(2) + (fy - 46.0).powi(2)).sqrt();
+            if bd < 12.0 {
+                col = [34.0, 197.0, 94.0, 255.0];
+            }
+            if seg_dist(fx, fy, 40.0, 46.5, 44.5, 51.0) < 1.9
+                || seg_dist(fx, fy, 44.5, 51.0, 52.0, 41.5) < 1.9
+            {
+                col = white;
+            }
+
+            let i = (y * size + x) * 4;
+            rgba[i] = col[0].clamp(0.0, 255.0) as u8;
+            rgba[i + 1] = col[1].clamp(0.0, 255.0) as u8;
+            rgba[i + 2] = col[2].clamp(0.0, 255.0) as u8;
+            rgba[i + 3] = col[3].clamp(0.0, 255.0) as u8;
+        }
+    }
+    egui::IconData {
+        rgba,
+        width: size as u32,
+        height: size as u32,
+    }
+}
+
+fn rounded_rect(x: f32, y: f32, rx: f32, ry: f32, w: f32, h: f32, r: f32) -> bool {
+    if x < rx || y < ry || x > rx + w || y > ry + h {
+        return false;
+    }
+    let cx = if x < rx + r {
+        rx + r
+    } else if x > rx + w - r {
+        rx + w - r
+    } else {
+        x
+    };
+    let cy = if y < ry + r {
+        ry + r
+    } else if y > ry + h - r {
+        ry + h - r
+    } else {
+        y
+    };
+    (x - cx).powi(2) + (y - cy).powi(2) <= r * r
+}
+
+fn seg_dist(px: f32, py: f32, ax: f32, ay: f32, bx: f32, by: f32) -> f32 {
+    let (dx, dy) = (bx - ax, by - ay);
+    let len2 = dx * dx + dy * dy;
+    let t = if len2 == 0.0 {
+        0.0
+    } else {
+        (((px - ax) * dx + (py - ay) * dy) / len2).clamp(0.0, 1.0)
+    };
+    let (qx, qy) = (ax + t * dx, ay + t * dy);
+    ((px - qx).powi(2) + (py - qy).powi(2)).sqrt()
+}
+
+fn lerp(a: f32, b: f32, t: f32) -> f32 {
+    a + (b - a) * t
+}

@@ -1,0 +1,33 @@
+[package]
+name = "ip-scanner"
+version = "1.0.0"
+edition = "2021"
+description = "Clean / white IP scanner: runs real TCP, TLS (SNI) and HTTPS probes to find IPs that stay reachable on filtered networks."
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "ip-scanner"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+colored = "2"
+futures = "0.3"
+indicatif = "0.17"
+ipnet = "2"
+rand = "0.8"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "io-util"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+webpki-roots = "0.26"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = true

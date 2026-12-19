@@ -1,0 +1,8 @@
+* text=auto
+*.exe binary
+*.ico binary
+*.png binary
+*.jpg binary
+*.lock text eol=lf
+*.rs text eol=lf
+*.toml text eol=lf
