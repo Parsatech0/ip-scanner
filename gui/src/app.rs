@@ -1213,6 +1213,7 @@ impl ScannerApp {
         }
     }
 
+    #[cfg_attr(target_os = "android", allow(unused_variables))]
     fn copy_all(&mut self, ctx: &egui::Context) {
         let text = self
             .ok_results
