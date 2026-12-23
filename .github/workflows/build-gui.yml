@@ -126,19 +126,9 @@ jobs:
           retention-days: 14
 
   macos:
-    name: GUI ${{ matrix.asset }}
-    runs-on: ${{ matrix.runner }}
+    name: GUI macOS (Intel + Apple Silicon)
+    runs-on: macos-15-intel
     timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: macos-15-intel
-            target: x86_64-apple-darwin
-            asset: macos-intel
-          - runner: macos-15-intel
-            target: aarch64-apple-darwin
-            asset: macos-apple-silicon
     env:
       VERSION: ${{ inputs.version || github.event.inputs.version || '1.1.0' }}
     steps:
@@ -146,37 +136,43 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.target }}
+          targets: x86_64-apple-darwin,aarch64-apple-darwin
 
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: "gui -> gui/target"
-          key: "gui-${{ matrix.asset }}"
+          key: "gui-macos"
 
-      - name: Build GUI
-        run: cargo build --release --locked --manifest-path gui/Cargo.toml --bin ip-scanner --target ${{ matrix.target }}
-
-      - name: Package macOS app bundle
+      - name: Build and package GUI (Intel + Apple Silicon)
         shell: bash
         run: |
           set -euo pipefail
-          NAME="IPScanner-${VERSION}-gui-${{ matrix.asset }}"
-          APP="IP Scanner.app"
-          TARGET="${{ matrix.target }}"
-          rm -rf build
-          mkdir -p "build/${APP}/Contents/MacOS" "build/${APP}/Contents/Resources" build/AppIcon.iconset "build/${NAME}"
-          cp "gui/target/${TARGET}/release/ip-scanner" "build/${APP}/Contents/MacOS/ip-scanner"
-          chmod +x "build/${APP}/Contents/MacOS/ip-scanner"
-
-          for spec in "16 icon_16x16" "32 icon_16x16@2x" "32 icon_32x32" "64 icon_32x32@2x" \
-                      "128 icon_128x128" "256 icon_128x128@2x" "256 icon_256x256" "512 icon_256x256@2x" \
-                      "512 icon_512x512" "1024 icon_512x512@2x"; do
+          mkdir -p release-artifacts
+          for spec in "x86_64-apple-darwin macos-intel" "aarch64-apple-darwin macos-apple-silicon"; do
             set -- $spec
-            sips -z "$1" "$1" logo/logo.png --out "build/AppIcon.iconset/$2.png" >/dev/null
-          done
-          iconutil -c icns build/AppIcon.iconset -o "build/${APP}/Contents/Resources/AppIcon.icns"
+            TARGET="$1"
+            ASSET="$2"
+            NAME="IPScanner-${VERSION}-gui-${ASSET}"
+            APP="IP Scanner.app"
 
-          cat > "build/${APP}/Contents/Info.plist" <<EOF
+            echo "==> Building GUI for ${TARGET}"
+            cargo build --release --locked --manifest-path gui/Cargo.toml --bin ip-scanner --target "$TARGET"
+            file "gui/target/${TARGET}/release/ip-scanner"
+
+            rm -rf build
+            mkdir -p "build/${APP}/Contents/MacOS" "build/${APP}/Contents/Resources" build/AppIcon.iconset "build/${NAME}"
+            cp "gui/target/${TARGET}/release/ip-scanner" "build/${APP}/Contents/MacOS/ip-scanner"
+            chmod +x "build/${APP}/Contents/MacOS/ip-scanner"
+
+            for icon_spec in "16 icon_16x16" "32 icon_16x16@2x" "32 icon_32x32" "64 icon_32x32@2x" \
+                             "128 icon_128x128" "256 icon_128x128@2x" "256 icon_256x256" "512 icon_256x256@2x" \
+                             "512 icon_512x512" "1024 icon_512x512@2x"; do
+              set -- $icon_spec
+              sips -z "$1" "$1" logo/logo.png --out "build/AppIcon.iconset/$2.png" >/dev/null
+            done
+            iconutil -c icns build/AppIcon.iconset -o "build/${APP}/Contents/Resources/AppIcon.icns"
+
+            cat > "build/${APP}/Contents/Info.plist" <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0">
@@ -205,17 +201,19 @@ jobs:
           </plist>
           EOF
 
-          codesign --force --deep --sign - "build/${APP}"
-          cp -R "build/${APP}" "build/${NAME}/"
-          cp README.md README.fa.md LICENSE "build/${NAME}/"
-          cp -R ranges "build/${NAME}/ranges"
-          mkdir -p release-artifacts
-          ditto -c -k --sequesterRsrc --keepParent "build/${NAME}" "release-artifacts/${NAME}.zip"
+            codesign --force --deep --sign - "build/${APP}"
+            cp -R "build/${APP}" "build/${NAME}/"
+            cp README.md README.fa.md LICENSE "build/${NAME}/"
+            cp -R ranges "build/${NAME}/ranges"
+            ditto -c -k --sequesterRsrc --keepParent "build/${NAME}" "release-artifacts/${NAME}.zip"
+            ls -lh "release-artifacts/${NAME}.zip"
+          done
+
           ls -lh release-artifacts
 
       - uses: actions/upload-artifact@v4
         with:
-          name: gui-${{ matrix.asset }}
+          name: gui-macos
           path: release-artifacts/*
           if-no-files-found: error
           retention-days: 14
