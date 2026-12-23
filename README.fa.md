@@ -2,7 +2,7 @@
 
 <p align="center">
   <strong>آی‌پی‌هایی را پیدا کن که واقعاً از روی شبکه‌ی خودت کار می‌کنند.</strong><br>
-  یک موتور اسکن؛ سه تجربه: اپلیکیشن گرافیکی، نصب‌کننده‌ی تک‌فایلی و نسخه‌ی خط فرمان.
+  یک موتور اسکن؛ روی همه‌جا: ویندوز، لینوکس، مک و اندروید — اپ گرافیکی، نصب‌کننده، APK اندروید و نسخه‌ی خط فرمان.
 </p>
 
 <p align="center">
@@ -21,9 +21,9 @@
 
 ---
 
-IP Scanner یک ابزار ویندوزی نوشته‌شده با Rust برای پیدا کردن **آی‌پی‌های تمیز / سفید** است؛ یعنی آدرس‌هایی که روی شبکه‌های فیلترشده، محدودشده یا در شرایط اینترنت ملی همچنان در دسترس می‌مانند. این ابزار به DNS اعتماد نمی‌کند: **مستقیماً به خود IP وصل می‌شود** و تست‌های واقعی TCP، TLS (با SNI دلخواه) و HTTPS را اجرا می‌کند. بنابراین مسمومیت DNS یا خرابی ریزالور نمی‌تواند آدرس سالم را از نتیجه پنهان کند.
+IP Scanner یک ابزار چندسکویی نوشته‌شده با Rust برای پیدا کردن **آی‌پی‌های تمیز / سفید** است؛ یعنی آدرس‌هایی که روی شبکه‌های فیلترشده، محدودشده یا در شرایط اینترنت ملی همچنان در دسترس می‌مانند. این ابزار به DNS اعتماد نمی‌کند: **مستقیماً به خود IP وصل می‌شود** و تست‌های واقعی TCP، TLS (با SNI دلخواه) و HTTPS را اجرا می‌کند. بنابراین مسمومیت DNS یا خرابی ریزالور نمی‌تواند آدرس سالم را از نتیجه پنهان کند.
 
-نتیجه، لیستی رتبه‌بندی‌شده از سریع‌ترین آی‌پی‌هاست که دقیقاً همان probe انتخابی تو را از **همین کامپیوتر و همین شبکه** با موفقیت پاس کرده‌اند. همین موتور، هم اپلیکیشن گرافیکی، هم نصب‌کننده‌ی تک‌فایلی و هم نسخه‌ی خط فرمان را اجرا می‌کند.
+نتیجه، لیستی رتبه‌بندی‌شده از سریع‌ترین آی‌پی‌هاست که دقیقاً همان probe انتخابی تو را از **همین دستگاه و همین شبکه** با موفقیت پاس کرده‌اند. همین موتور، هم اپ گرافیکی دسکتاپ (ویندوز، لینوکس، مک)، هم نصب‌کننده‌ی ویندوز، هم APK اندروید و هم نسخه‌ی خط فرمان را اجرا می‌کند.
 
 ## چه چیزی آن را کاربردی می‌کند
 
@@ -33,17 +33,19 @@ IP Scanner یک ابزار ویندوزی نوشته‌شده با Rust برای
 | **سه عمق تست** | `tcp` (فقط پاسخ‌دهی)، `tls` (دست‌دادن TLS با SNI و بررسی گواهی) یا `http` (درخواست کامل HTTPS و بررسی پاسخ) |
 | **قوانین موفقیت دلخواه** | پریست‌های Cloudflare و Google، یا هر دامنه‌ای با SNI، `Host`، مسیر و متن مورد انتظار خودت |
 | **واقعیت شبکه‌ی تو** | هر نتیجه از روی اتصال خودت اندازه‌گیری می‌شود؛ پس اپراتور، منطقه و موج فعلی فیلترینگ را منعکس می‌کند |
-| **اپ گرافیکی بومی** | رابط تیره‌ی کارتی با پیشرفت زنده، کارت‌های آماری، تفکیک خطاها، تأخیر رنگی و خروجی تک‌کلیکی |
+| **اپ گرافیکی بومی** | رابط تیره‌ی کارتی با پیشرفت زنده، کارت‌های آماری، تفکیک خطاها، تأخیر رنگی و خروجی تک‌کلیکی — روی ویندوز، لینوکس و مک |
+| **اپ اندروید** | همان رابط به‌صورت APK بومی با چیدمان تک‌ستونی جمع‌وجور، کپی به کلیپ‌بورد و خروجی فایل |
 | **نصب‌کننده‌ی حرفه‌ای** | نصب برای کاربر جاری در `%LOCALAPPDATA%\Programs\IP Scanner`، میانبر Start Menu / Desktop، ثبت در Apps و حذف کامل |
-| **خط فرمان اسکریپت‌پذیر** | نمونه‌گیری تصادفی یا ترتیبی، رنج‌های CIDR، چند پورت هم‌زمان و خروجی TXT / JSON برای اتوماسیون |
+| **خط فرمان اسکریپت‌پذیر** | نمونه‌گیری تصادفی یا ترتیبی، رنج‌های CIDR، چند پورت هم‌زمان و خروجی TXT / JSON برای اتوماسیون — روی ویندوز، لینوکس و مک |
 
 ## کدام نسخه را انتخاب کنم؟
 
-| رابط | پلتفرم | مناسب برای |
+| رابط | پلتفرم‌ها | مناسب برای |
 |---|---|---|
-| **دسکتاپ (GUI)** | Windows 10/11 x64 | اسکن نقطه‌وکلیکی، جدول نتایج زنده، کپی یا ذخیره‌ی آی‌پی‌های برنده |
-| **نصب‌کننده** | Windows 10/11 x64 | نصب تک‌کلیکی با میانبر، بدون دسترسی Administrator و ثبت حذف در تنظیمات |
-| **خط فرمان (CLI)** | Windows x64 | اتوماسیون، فایل‌های بچ، اسکن رنج‌های بزرگ و خروجی JSON برای ابزارهای دیگر |
+| **دسکتاپ (GUI)** | Windows x64 · Linux x64 · macOS (Intel + Apple Silicon) | اسکن نقطه‌وکلیکی، نتایج زنده، کپی یا ذخیره‌ی آی‌پی‌های برنده |
+| **اپ اندروید** | Android 7.0+ (API 24+) · `arm64-v8a` + `armeabi-v7a` | اسکن از روی همان گوشی‌ای که واقعاً از اینترنت فیلترشده استفاده می‌کند |
+| **نصب‌کننده‌ی ویندوز** | Windows 10/11 x64 | نصب تک‌کلیکی با میانبر، بدون دسترسی Administrator و ثبت حذف در تنظیمات |
+| **خط فرمان (CLI)** | Windows x64 · Linux x64 / arm64 / armv7 · macOS Intel + Apple Silicon | اتوماسیون، اسکریپت، اسکن رنج‌های بزرگ و خروجی JSON برای ابزارهای دیگر |
 
 ## یک probe چطور کار می‌کند؟
 
@@ -79,16 +81,25 @@ flowchart LR
 
 ### اپلیکیشن دسکتاپ
 
+- یک رابط مشترک با Rust و `egui` / `eframe` (بدون WebView، بدون Electron و بدون رانتایم اضافه) برای ویندوز، لینوکس و مک.
 - کادر ورودی IP / CIDR (با کاما، فاصله یا خط جدید، کامنت با `#`) به‌همراه دکمه‌های **Cloudflare ranges** و **Load file…**.
 - انتخابگرهای قرصی (Segmented) برای پریست و حالت، و فیلدهای SNI، Host، Path و متن مورد انتظار.
 - گزینه‌های پورت‌ها، concurrency (۱ تا ۲۵۶)، timeout، نمونه‌گیری تصادفی و محدودیت تعداد IP.
 - نوار پیشرفت زنده، کارت‌های آماری **Working / Failed / Speed / Elapsed** و تفکیک خطاها بر اساس مرحله.
-- جدول نتایج با تأخیر رنگی، برچسب وضعیت HTTP و چیپ‌های `colo` / `server` (سریع‌ترین اول).
+- جدول نتایج با تأخیر رنگی، برچسب وضعیت HTTP و چیپ‌های `colo` / `server`؛ در پنجره‌های باریک (و در اندروید) همین نتایج به کارت‌های تک‌ستونی تمیز تبدیل می‌شوند.
 - دکمه‌ی **Start / Stop** همیشه در هدر؛ نتایج پیدا‌شده قبل از توقف حفظ می‌شوند.
 - **Copy all**، **Save TXT** (هر خط `ip:port`، سریع‌ترین اول) و **Save JSON** (جزئیات کامل هر IP).
-- تم تیره‌ی اختصاصی با فونت‌های Segoe UI / Consolas و انیمیشن رادار در حالت خالی.
+- تم تیره‌ی اختصاصی با فونت‌های بومی هر سیستم‌عامل و انیمیشن رادار در حالت خالی.
 
-### نصب‌کننده
+### اپلیکیشن اندروید
+
+- APK بومی از همان لایه‌ی رابط مشترک Rust (`glow` + پشتیبانی صفحه‌کلید نرم)، بدون مرورگر یا WebView.
+- همیشه از چیدمان جمع‌وجور تک‌ستونی استفاده می‌کند و از نوارهای سیستمی فاصله می‌گیرد.
+- **Copy all** از طریق JNI نتیجه را در کلیپ‌بورد سیستم اندروید می‌گذارد.
+- **Save TXT** / **Save JSON** نتایج را در پوشه‌ی ذخیره‌سازی اپ (`Android/data/com.parsatech0.ipscanner/files/`) می‌نویسند؛ پس به مجوز حافظه نیازی نیست.
+- برای دو معماری `arm64-v8a` (گوشی‌های مدرن) و `armeabi-v7a` (دستگاه‌های قدیمی‌تر) ساخته می‌شود؛ APK یونیورسال هر دو را دارد.
+
+### نصب‌کننده (ویندوز)
 
 - فایل `.exe` تک‌فایلی و خودکفا که اپ گرافیکی را داخل خود دارد.
 - نصب برای کاربر جاری (بدون درخواست Administrator) در `%LOCALAPPDATA%\Programs\IP Scanner`.
@@ -96,23 +107,44 @@ flowchart LR
 - حذف کامل پوشه‌ی برنامه، میانبرها و ورودی رجیستری.
 - سوییچ‌های خط فرمان: `--silent`، `--dir <path>`، `--no-shortcuts`، `--no-registry`، `--no-launch`، `--uninstall`.
 
-## دانلود نسخه‌ی 1.0.0
+## دانلود نسخه‌ی 1.1.0
 
-فایل مورد نیازت را از [GitHub Releases](https://github.com/Parsatech0/ip-scanner/releases/latest) دانلود کن. ورک‌فلو نسخه‌ی `v1.0.0` همه‌چیز را روی یک رانر تمیز ویندوز می‌سازد و پکیج‌ها را به‌همراه `SHA256SUMS.txt` منتشر می‌کند.
+فایل مورد نیازت را از [GitHub Releases](https://github.com/Parsatech0/ip-scanner/releases/latest) دانلود کن. ورک‌فلو نسخه‌ی `v1.1.0` همه‌ی پلتفرم‌ها را روی رانرهای تمیز GitHub Actions دوباره می‌سازد و پکیج‌ها را به‌همراه `SHA256SUMS.txt` منتشر می‌کند.
 
-### اپلیکیشن دسکتاپ
+### ویندوز
 
 | بسته | نام فایل در Release | توضیح |
 |---|---|---|
-| **نصب‌کننده** | `IPScanner-1.0.0-installer-windows-x64.exe` | پیشنهادی؛ برنامه، میانبرها و ورودی حذف را نصب می‌کند |
-| زیپ GUI | `IPScanner-1.0.0-gui-windows-x64.zip` | پوشه‌ی همراه با `IP Scanner.exe` و مستندات |
-| بسته‌ی پرتابل | `IPScanner-1.0.0-portable-windows-x64.zip` | GUI + CLI + فایل‌های رنج Cloudflare در یک پوشه |
+| **نصب‌کننده** | `IPScanner-1.1.0-installer-windows-x64.exe` | پیشنهادی برای دسکتاپ؛ برنامه، میانبرها و ورودی حذف را نصب می‌کند |
+| زیپ GUI | `IPScanner-1.1.0-gui-windows-x64.zip` | پوشه‌ی همراه با `IP Scanner.exe` و مستندات |
+| بسته‌ی پرتابل | `IPScanner-1.1.0-portable-windows-x64.zip` | GUI + CLI + فایل‌های رنج Cloudflare در یک پوشه |
+| CLI | `IPScanner-1.1.0-cli-windows-x64.exe` | اسکنر خط فرمان مستقل |
 
-### خط فرمان (CLI)
+### لینوکس
 
-| پلتفرم | نام فایل در Release |
-|---|---|
-| Windows x64 | `IPScanner-1.0.0-cli-windows-x64.exe` |
+| بسته | نام فایل در Release | توضیح |
+|---|---|---|
+| CLI x64 | `IPScanner-1.1.0-cli-linux-x64` | بیلد glibc برای توزیع‌های مدرن x86_64 |
+| CLI arm64 | `IPScanner-1.1.0-cli-linux-arm64` | برای سرورهای ARM64، رزبری‌پای ۶۴بیتی و بردهای ARM64 |
+| CLI armv7 | `IPScanner-1.1.0-cli-linux-armv7` | برای بردهای ۳۲بیتی ARM |
+| GUI x64 | `IPScanner-1.1.0-gui-linux-x64.tar.gz` | پوشه‌ی پرتابل شامل `ip-scanner`، مستندات و `ranges/` |
+
+### مک
+
+| بسته | نام فایل در Release | توضیح |
+|---|---|---|
+| CLI Intel | `IPScanner-1.1.0-cli-macos-intel` | برای مک‌های Intel (x86_64) |
+| CLI Apple Silicon | `IPScanner-1.1.0-cli-macos-apple-silicon` | برای مک‌های M1 / M2 / M3 / M4 (arm64) |
+| GUI Intel | `IPScanner-1.1.0-gui-macos-intel.zip` | زیپ شامل `IP Scanner.app` (امضای ad-hoc) |
+| GUI Apple Silicon | `IPScanner-1.1.0-gui-macos-apple-silicon.zip` | زیپ شامل `IP Scanner.app` (امضای ad-hoc) |
+
+### اندروید
+
+| بسته | نام فایل در Release | توضیح |
+|---|---|---|
+| **APK یونیورسال** | `IPScanner-1.1.0-android-universal.apk` | پیشنهادی — هر دو معماری ARM را دارد |
+| APK arm64-v8a | `IPScanner-1.1.0-android-arm64-v8a.apk` | دانلود سبک‌تر برای گوشی‌های ۶۴بیتی مدرن |
+| APK armeabi-v7a | `IPScanner-1.1.0-android-armeabi-v7a.apk` | برای دستگاه‌های ۳۲بیتی قدیمی‌تر اندروید |
 
 ### هش فایل‌ها (Checksums)
 
@@ -120,48 +152,100 @@ flowchart LR
 |---|---|
 | `SHA256SUMS.txt` | هش SHA-256 تمام فایل‌های Release |
 
-بررسی دانلود در PowerShell:
+بررسی دانلود در PowerShell، شل لینوکس/مک، یا روی اندروید با `sha256sum` در Termux:
 
 ```powershell
-Get-FileHash .\IPScanner-1.0.0-installer-windows-x64.exe -Algorithm SHA256
+# Windows PowerShell
+Get-FileHash .\IPScanner-1.1.0-installer-windows-x64.exe -Algorithm SHA256
 ```
 
-> **نکته‌ی SmartScreen:** فایل‌ها گواهی دیجیتال (Code Signing) ندارند، پس ویندوز ممکن است پیام *"Windows protected your PC"* را نشان دهد. روی **More info → Run anyway** بزن. برای یک بیلد متن‌باز امضانشده این رفتار طبیعی است.
+```bash
+# Linux / macOS
+sha256sum -c SHA256SUMS.txt --ignore-missing
+```
+
+> **نکته‌ی SmartScreen ویندوز:** فایل‌ها گواهی دیجیتال (Code Signing) ندارند، پس ویندوز ممکن است پیام *"Windows protected your PC"* را نشان دهد. روی **More info → Run anyway** بزن. برای یک بیلد متن‌باز امضانشده این رفتار طبیعی است.
+>
+> **نکته‌ی Gatekeeper مک:** اپ امضای ad-hoc دارد و notarize نشده. اگر مک اولین اجرا را بلاک کرد، روی اپ راست‌کلیک کن و **Open** را بزن، یا دستور `xattr -dr com.apple.quarantine "IP Scanner.app"` را اجرا کن.
+>
+> **نکته‌ی امضای اندروید:** APKها به‌صورت خودکار توسط CI امضا می‌شوند. اگر سکرت‌های اختیاری مخزن (`ANDROID_KEYSTORE_BASE64` و `ANDROID_KEYSTORE_PASSWORD`) تنظیم نشده باشند، CI با یک کلید موقت امضا می‌کند؛ در این حالت ممکن است لازم باشد نسخه‌ی قبلی را قبل از نصب نسخه‌ی جدید حذف کنی.
 
 ## شروع سریع
 
-### اپلیکیشن دسکتاپ (پیشنهادی)
+### اپ دسکتاپ ویندوز (پیشنهادی)
 
-1. فایل `IPScanner-1.0.0-installer-windows-x64.exe` را اجرا کن، **Install** را بزن و **IP Scanner** را از Start Menu باز کن (یا مستقیم `IP Scanner.exe` را اجرا کن — نصب اجباری نیست).
+1. فایل `IPScanner-1.1.0-installer-windows-x64.exe` را اجرا کن، **Install** را بزن و **IP Scanner** را از Start Menu باز کن (یا مستقیم `IP Scanner.exe` را اجرا کن — نصب اجباری نیست).
 2. پریست **Cloudflare** را نگه دار یا **Google** / **Custom domain** را انتخاب کن.
 3. حالت تست را انتخاب کن: برای بررسی کامل **HTTP** را بگذار، یا روی شبکه‌ی فیلترشده / اینترنت ملی از **TLS** یا **TCP** استفاده کن.
 4. در صورت نیاز پورت‌ها، concurrency، timeout، نمونه‌گیری تصادفی و محدودیت تعداد IP را تنظیم کن.
-5. دکمه‌ی **Start scan** در هدر را بزن. آی‌پی‌های موفق همان لحظه در جدول (سریع‌ترین اول) ظاهر می‌شوند.
+5. دکمه‌ی **Start scan** در هدر را بزن. آی‌پی‌های موفق همان لحظه در نتایج (سریع‌ترین اول) ظاهر می‌شوند.
 6. با **Copy all**، **Save TXT** یا **Save JSON** خروجی بگیر.
+
+### اپ دسکتاپ لینوکس
+
+کتابخانه‌های رایج دسکتاپ را یک‌بار نصب کن، بعد فایل اجرایی داخل پوشه‌ی استخراج‌شده را اجرا کن:
+
+```bash
+# Debian / Ubuntu
+sudo apt-get install -y libgl1 libegl1 libxkbcommon0 libx11-6 libwayland-client0 libglib2.0-0
+
+# Fedora
+sudo dnf install -y mesa-libGL mesa-libEGL libxkbcommon libX11 wayland-libs-client glib2
+
+tar -xzf IPScanner-1.1.0-gui-linux-x64.tar.gz
+cd IPScanner-1.1.0-gui-linux-x64
+chmod +x ip-scanner
+./ip-scanner
+```
+
+دکمه‌های `Save TXT` / `Save JSON` از دیالوگ فایل سیستم و XDG Desktop Portal استفاده می‌کنند (`xdg-desktop-portal` و یک backend مثل `xdg-desktop-portal-gtk`). در وین‌دومنیجرهای مینیمال این‌ها را نصب کن یا از `--output` در CLI استفاده کن.
+
+### اپ دسکتاپ مک
+
+```bash
+# زیپ متناسب با مک خودت را انتخاب کن
+unzip IPScanner-1.1.0-gui-macos-apple-silicon.zip
+cd IPScanner-1.1.0-gui-macos-apple-silicon   # یا ...-gui-macos-intel
+xattr -dr com.apple.quarantine "IP Scanner.app"
+open "IP Scanner.app"
+```
+
+می‌توانی `IP Scanner.app` را به `/Applications` کپی کنی. اگر ترمینال را ترجیح می‌دهی، فایل‌های CLI بعد از `chmod +x` و حذف صفت quarantine (`xattr -d com.apple.quarantine IPScanner-1.1.0-cli-macos-apple-silicon`) مستقیم اجرا می‌شوند.
+
+### اپ اندروید
+
+1. فایل `IPScanner-1.1.0-android-universal.apk` (یا APK مخصوص معماری گوشی‌ات) را روی دستگاه دانلود کن.
+2. با فایل‌منیجر بازش کن و در صورت درخواست، **Install unknown apps** را برای آن فایل‌منیجر یا مرورگر فعال کن.
+3. **IP Scanner** را از لیست اپ‌ها باز کن، پریست و حالت تست را انتخاب کن و **Start scan** را بزن.
+4. با **Copy all** نتیجه را در کلیپ‌بورد بگیر، یا با **Save TXT** / **Save JSON** ذخیره کن و فایل‌ها را از `Android/data/com.parsatech0.ipscanner/files/` بردار (مثلاً با اپ Files یا `adb pull`).
 
 ### خط فرمان
 
-```powershell
+از نام فایل اجرایی مناسب پلتفرم خودت استفاده کن (در ویندوز `.exe` و در لینوکس/مک بدون پسوند):
+
+```bash
 # ۱) آی‌پی‌های تمیز کلادفلر: نمونه‌گیری تصادفی از رنج‌های رسمی
-.\IPScanner-1.0.0-cli-windows-x64.exe --file ranges\cloudflare-v4.txt --random --limit 1000 --output clean-ips.txt
+./IPScanner-1.1.0-cli-linux-x64 --file ranges/cloudflare-v4.txt --random --limit 1000 --output clean-ips.txt
 
 # ۲) اسکن کامل ترتیبی یک /24
-.\IPScanner-1.0.0-cli-windows-x64.exe --cidr 104.16.0.0/24
+./IPScanner-1.1.0-cli-linux-x64 --cidr 104.16.0.0/24
 
 # ۳) چند رنج و چند پورت هم‌زمان
-.\IPScanner-1.0.0-cli-windows-x64.exe --cidr 104.16.0.0/24,172.64.0.0/24 --ports 443,2053,8443 --concurrency 96
+./IPScanner-1.1.0-cli-linux-x64 --cidr 104.16.0.0/24,172.64.0.0/24 --ports 443,2053,8443 --concurrency 96
 
 # ۴) دامنه‌ی خودت پشت کلادفلر
-.\IPScanner-1.0.0-cli-windows-x64.exe --cidr 104.16.0.0/13 --random --limit 500 --preset generic --sni vpn.example.com
+./IPScanner-1.1.0-cli-linux-x64 --cidr 104.16.0.0/13 --random --limit 500 --preset generic --sni vpn.example.com
 
 # ۵) اینترنت ملی / فیلترینگ شدید: فقط بررسی پاسخ‌دهی
-.\IPScanner-1.0.0-cli-windows-x64.exe --cidr 1.1.1.1,8.8.8.8 --mode tcp
+./IPScanner-1.1.0-cli-linux-x64 --cidr 1.1.1.1,8.8.8.8 --mode tcp
 
 # ۶) خروجی کامل JSON برای پردازش بیشتر
-.\IPScanner-1.0.0-cli-windows-x64.exe --file ranges\cloudflare-v4.txt --random --limit 2000 --output results.json
+./IPScanner-1.1.0-cli-linux-x64 --file ranges/cloudflare-v4.txt --random --limit 2000 --output results.json
 ```
 
-> پوشه‌ی `ranges\` را کنار فایل اجرایی CLI نگه دار یا مسیر کامل بده.
+در ویندوز به‌جای آن از `.\IPScanner-1.1.0-cli-windows-x64.exe` استفاده کن. در لینوکس/مک یک‌بار `chmod +x` روی فایل CLI بزن و در مک صفت quarantine را حذف کن.
+
+> پوشه‌ی `ranges/` را کنار فایل اجرایی CLI نگه دار یا مسیر کامل بده.
 
 نمونه‌ی خروجی:
 
@@ -202,7 +286,7 @@ Scan finished
 
 در اینترنت ملی یا موج‌های فیلترینگ شدید، بخش زیادی از اینترنت جهانی قطع است و فقط برخی آی‌پی‌ها، پورت‌ها یا SNIها عبور می‌کنند. این ابزار دقیقاً برای همین شرایط ساخته شده:
 
-1. **روی همان شبکه‌ای که می‌خواهی استفاده کنی اجرا کن** — همان کامپیوتر و همان اپراتور.
+1. **روی همان شبکه‌ای که می‌خواهی استفاده کنی اجرا کن** — همان دستگاه (یا حداقل همان گوشی/کامپیوتر و همان اپراتور). به همین دلیل نسخه‌ی اندروید ساخته شده: از روی همان گوشی‌ای اسکن کن که می‌خواهد از آی‌پی تمیز استفاده کند.
 2. رنج‌ها یا لیست آی‌پی‌های کاندید را بده (مثلاً رنج‌های CDN).
 3. حالت تست را با هدف خودت هماهنگ کن:
    - فقط می‌خواهی بدانی کدام آی‌پی‌ها «زنده» هستند؟ → `--mode tcp`
@@ -216,26 +300,56 @@ Scan finished
 
 ### پیش‌نیازها
 
-- Windows 10/11 x64
-- Rust stable با ابزار MSVC (`rustup default stable-msvc`)
-- MSVC Build Tools (بار کاری C++) برای لینک کردن
-- بدون Node.js، بدون WebView2 و بدون رانتایم اضافه — رابط گرافیکی کاملاً Rust بومی است (`eframe` / `egui`)
+- Rust stable (روی ویندوز ابزار MSVC، روی لینوکس/مک ابزار پیش‌فرض)
+- ویندوز: MSVC Build Tools (بار کاری C++) برای لینک کردن؛ بدون Node.js و بدون WebView2
+- رابط گرافیکی لینوکس: `pkg-config`، OpenGL (`libgl1-mesa-dev`، `libegl1-mesa-dev`)، X11/XCB، `libxkbcommon-dev`، `libwayland-dev`، `libxcursor-dev`، `libxrandr-dev`، `libxi-dev`
+- مک: Xcode Command Line Tools
+- اندروید: Android SDK (platform 35، build-tools 35.0.0)، Android NDK 27، JDK 17، تارگت‌های Rust یعنی `aarch64-linux-android` و `armv7-linux-androideabi`، و `cargo-apk`
 
 ### تست و بیلد
 
-```powershell
+```bash
 cd ip-scanner
 cargo test --release
+
+# CLI (هر سیستم‌عامل دسکتاپ)
 cargo build --release
+
+# GUI دسکتاپ (در لینوکس نیاز به پکیج‌های dev بالا دارد)
+cargo build --release --manifest-path gui/Cargo.toml --bin ip-scanner
+
+# نصب‌کننده‌ی ویندوز (بعد از کپی GUI به dist/IP Scanner.exe)
+cargo build --release --manifest-path gui/Cargo.toml --bin ip-scanner-setup
 ```
 
-خروجی‌ها: `target\release\ip-scanner.exe` (CLI) و `gui\target\release\ip-scanner.exe` (GUI)، و سپس نصب‌کننده در `gui\target\release\ip-scanner-setup.exe`.
+خروجی‌ها: `target/release/ip-scanner` (CLI)، `gui/target/release/ip-scanner` (GUI) و سپس نصب‌کننده در `gui/target/release/ip-scanner-setup.exe`.
 
-اسکریپت یک‌مرحله‌ای همه‌چیز را می‌سازد و در `dist\` می‌گذارد:
+در ویندوز اسکریپت یک‌مرحله‌ای همه‌چیز را می‌سازد و در `dist\` می‌گذارد:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File build.ps1
 ```
+
+همین اسکریپت `dist\` را با CLI، GUI و نصب‌کننده‌ی نسخه‌دار به‌روز می‌کند. روی مک و لینوکس از `build.ps1` استفاده نمی‌شود — CLI و GUI را با Cargo طبق بالا بساز و در مک در صورت نیاز فایل GUI را داخل یک بسته‌ی `.app` بگذار.
+
+### ساخت APK اندروید
+
+```bash
+rustup target add aarch64-linux-android armv7-linux-androideabi
+cargo install --git https://github.com/rust-mobile/cargo-apk.git --rev c34e8364b40c5929fef9bfe29b927f741f648734 cargo-apk
+
+# این متغیرها را به SDK / NDK / JDK خودت اشاره بده
+export ANDROID_HOME="$HOME/Android/Sdk"
+export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
+
+cd gui
+cargo apk build --release --lib                         # یونیورسال (هر دو ABI)
+cargo apk build --release --lib --target aarch64-linux-android   # فقط arm64-v8a
+cargo apk build --release --lib --target armv7-linux-androideabi # فقط armeabi-v7a
+```
+
+APKهای امضاشده در `gui/target/release/apk/ip-scanner.apk` ساخته می‌شوند. برای امضای انتشار، `CARGO_APK_RELEASE_KEYSTORE` و `CARGO_APK_RELEASE_KEYSTORE_PASSWORD` را تنظیم کن (یا بگذار CI یک کلید بسازد).
 
 > اگر Cargo از پشت پروکسی نمی‌تواند به crates.io وصل شود، قبل از بیلد `HTTP_PROXY` / `HTTPS_PROXY` (و در صورت خطای HTTP/2 مقدار `CARGO_HTTP_MULTIPLEXING=false`) را تنظیم کن.
 
@@ -243,28 +357,42 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 
 | ورک‌فلو | وظیفه |
 |---|---|
-| [`ci.yml`](.github/workflows/ci.yml) | اجرای تست‌ها روی هر push و pull request |
-| [`release.yml`](.github/workflows/release.yml) | بیلد CLI، GUI و نصب‌کننده، بسته‌بندی فایل‌های Release، ساخت `SHA256SUMS.txt` و انتشار نسخه‌ی **v1.0.0** |
+| [`ci.yml`](.github/workflows/ci.yml) | تست موتور/CLI و بررسی GUI و نصب‌کننده روی لینوکس، ویندوز و مک در هر push و pull request |
+| [`build-cli.yml`](.github/workflows/build-cli.yml) | ورک‌فلوی قابل فراخوانی: ساخت CLI برای لینوکس x64 / arm64 / armv7، مک Intel / Apple Silicon و ویندوز x64 |
+| [`build-gui.yml`](.github/workflows/build-gui.yml) | ورک‌فلوی قابل فراخوانی: ساخت GUI دسکتاپ برای لینوکس، مک (بسته‌ی `.app` برای Intel و Apple Silicon) و ویندوز، به‌همراه نصب‌کننده و بسته‌های پرتابل ویندوز |
+| [`build-android.yml`](.github/workflows/build-android.yml) | ورک‌فلوی قابل فراخوانی: ساخت و امضای APK یونیورسال، `arm64-v8a` و `armeabi-v7a` با Android SDK/NDK |
+| [`release.yml`](.github/workflows/release.yml) | با تگ‌های `v*` (یا اجرای دستی) فعال می‌شود: سه ورک‌فلوی بیلد را صدا می‌زند، همه‌ی خروجی‌ها را جمع می‌کند، `SHA256SUMS.txt` را می‌سازد و GitHub Release را منتشر می‌کند |
 
-push کردن تگ دقیق `v1.0.0` ورک‌فلو انتشار را شروع می‌کند. از تب Actions به‌صورت دستی هم قابل اجراست.
+push کردن تگی مثل `v1.1.0` ورک‌فلوی انتشار را شروع می‌کند. هر کدام از ورک‌فلوهای بیلد را می‌توان از تب Actions به‌صورت دستی هم اجرا کرد.
+
+سکرت‌های اختیاری امضای اندروید (در **Settings → Secrets and variables → Actions** مخزن):
+
+| سکرت | کاربرد |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | فایل keystore انتشار (`.jks`) به‌صورت Base64 با یک کلید |
+| `ANDROID_KEYSTORE_PASSWORD` | رمز keystore (توسط `cargo-apk` به‌عنوان رمز کلید هم استفاده می‌شود) |
 
 ## ساختار مخزن
 
 ```text
-src/                     اسکنر CLI و کتابخانه‌ی مشترک probe
-  main.rs                نقطه‌ی ورود CLI، پیشرفت، خلاصه و خروجی
-  lib.rs                 خروجی‌های کتابخانه برای CLI و GUI
-  input.rs               پارس IP / CIDR / پورت و انتخاب IP
-  probe.rs               موتور تست TCP / TLS / HTTP
-ranges/                  رنج‌های رسمی IPv4 و IPv6 کلادفلر
-gui/                     اپلیکیشن دسکتاپ (egui / eframe) و نصب‌کننده
-  src/main.rs            پنجره، تم و ورکر اسکن
-  src/bin/setup.rs       نصب‌کننده / حذف‌کننده
-  assets/icon.ico        آیکون برنامه و منابع نسخه‌ی ویندوز
-logo/                    بنر و لوگوی استفاده‌شده در مستندات
-dist/                    فایل‌های اجرایی آماده
-build.ps1                بیلد یک‌مرحله‌ای CLI + GUI + نصب‌کننده
-.github/workflows/       CI و انتشار خودکار
+src/                       اسکنر CLI و کتابخانه‌ی مشترک probe
+  main.rs                  نقطه‌ی ورود CLI، پیشرفت، خلاصه و خروجی
+  lib.rs                   خروجی‌های کتابخانه برای CLI و GUI
+  input.rs                 پارس IP / CIDR / پورت و انتخاب IP
+  probe.rs                 موتور تست TCP / TLS / HTTP
+ranges/                    رنج‌های رسمی IPv4 و IPv6 کلادفلر
+gui/                       کتابخانه‌ی مشترک GUI + اپ دسکتاپ + نصب‌کننده + متادیتای اندروید
+  src/app.rs               رابط مشترک egui (دسکتاپ و اندروید، چیدمان جمع‌وجور واکنش‌گرا)
+  src/lib.rs               کتابخانه / نقطه‌ی ورود اندروید (android_main)
+  src/main.rs              نقطه‌ی ورود دسکتاپ
+  src/android.rs           لایه‌ی اندروید: اشاره‌گر activity، پوشه‌ی ذخیره‌سازی و کلیپ‌بورد JNI
+  src/bin/setup.rs         نصب‌کننده / حذف‌کننده‌ی ویندوز
+  android-res/             آیکون‌های لانچر اندروید (mipmap-*)
+  assets/icon.ico          آیکون برنامه و منابع نسخه‌ی ویندوز
+logo/                      بنر و لوگوی استفاده‌شده در مستندات
+dist/                      فایل‌های اجرایی آماده‌ی ویندوز
+build.ps1                  بیلد یک‌مرحله‌ای CLI + GUI + نصب‌کننده‌ی ویندوز
+.github/workflows/         CI، بیلدهای قابل‌استفاده‌ی مجدد و انتشار خودکار
 ```
 
 ## امنیت و استفاده‌ی مسئولانه
@@ -279,12 +407,17 @@ IP Scanner فقط تست‌های استاندارد اتصال TCP، TLS و HTT
 - **اسکن کند است یا اتصال قطع می‌شود:** concurrency را کمتر کن (مثلاً ۱۶ تا ۳۲) و timeout را بیشتر. از اسکن ترتیبی رنج‌های عظیم روی خط ضعیف پرهیز کن.
 - **رنج‌های بزرگ رد می‌شوند:** رنج‌های بزرگ‌تر از سقف حافظه (بیش از ۱٬۰۰۰٬۰۰۰ آی‌پی) نیاز به `--random --limit N` دارند؛ رنج‌های IPv6 کلادفلر بسیار بزرگ‌اند و همیشه باید این‌طور نمونه‌گیری شوند.
 - **PowerShell آرگومان `--expect ""` را حذف می‌کند:** از `--no-expect` استفاده کن.
+- **GUI لینوکس اجرا نمی‌شود:** کتابخانه‌های runtime (`libgl1`، `libegl1`، `libxkbcommon0`، `libx11-6`، `libwayland-client0`) را نصب کن و مطمئن شو `chmod +x ip-scanner` را زده‌ای. اپ به سشن X11 یا Wayland با OpenGL نیاز دارد (رندر نرم‌افزاری Mesa هم کار می‌کند).
+- **دیالوگ ذخیره در لینوکس باز نمی‌شود:** `xdg-desktop-portal` و یک backend مثل `xdg-desktop-portal-gtk` را نصب کن؛ یا از `--output` در CLI استفاده کن.
+- **مک می‌گوید اپ خراب است یا باز نمی‌شود:** صفت quarantine را با `xattr -dr com.apple.quarantine "IP Scanner.app"` حذف کن، یا راست‌کلیک → **Open** بزن.
+- **اندروید APK را نصب نمی‌کند:** برای اپی که APK را باز می‌کند **Install unknown apps** را فعال کن؛ اگر نسخه‌ی قبلی با امضای CI نصب بوده اول حذفش کن. اگر مطمئن نیستی گوشی‌ات چه ABIای دارد، APK یونیورسال را نصب کن.
+- **خروجی‌های اندروید پیدا نمی‌شوند:** `Save TXT` / `Save JSON` در `Android/data/com.parsatech0.ipscanner/files/` می‌نویسند؛ از اپ Files سیستم، یک فایل‌منیجر با دسترسی به Android/data، یا `adb pull /sdcard/Android/data/com.parsatech0.ipscanner/files/` استفاده کن.
 - **SmartScreen جلوی نصب‌کننده را می‌گیرد:** روی **More info → Run anyway** بزن؛ فایل‌ها امضا نشده‌اند.
 - **آنتی‌ویروس به نصب‌کننده گیر می‌دهد:** نصب‌کننده‌ی خوداستخراجی نوشته‌شده با Rust است که اپ را داخل خود دارد و میانبر می‌سازد؛ برای نصب‌کننده‌های امضانشده این یک هشدار مثبت کاذب رایج است.
 
 ## مشارکت
 
-ایشو و پول‌ریکوئست پذیرفته می‌شود. لطفاً نسخه‌ی برنامه، نسخه‌ی ویندوز، رابط (GUI / CLI / نصب‌کننده)، گزینه‌های دقیق استفاده‌شده و خروجی مرتبط را بنویس — بدون نام میزبان‌های حساس.
+ایشو و پول‌ریکوئست پذیرفته می‌شود. لطفاً نسخه‌ی برنامه، سیستم‌عامل (و در اندروید نسخه‌ی اندروید / ABI)، رابط (GUI دسکتاپ / اندروید / CLI / نصب‌کننده)، گزینه‌های دقیق استفاده‌شده و خروجی مرتبط را بنویس — بدون نام میزبان‌های حساس.
 
 ## مجوز
 

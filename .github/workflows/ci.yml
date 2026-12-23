@@ -11,9 +11,22 @@ permissions:
 
 jobs:
   test:
-    runs-on: windows-latest
+    name: Test and check (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v4
+
+      - name: Install Linux GUI dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config libgl1-mesa-dev libegl1-mesa-dev \
+            libx11-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -23,8 +36,12 @@ jobs:
             . -> target
             gui -> gui/target
 
-      - name: Test library and CLI
+      - name: Test engine and CLI
         run: cargo test --release --locked
 
-      - name: Check desktop app and installer
-        run: cargo check --release --manifest-path gui/Cargo.toml --locked --bins
+      - name: Check GUI library, desktop app and installer
+        run: cargo check --release --locked --manifest-path gui/Cargo.toml --lib --bins --all-targets
+
+      - name: Check Android build metadata
+        if: runner.os == 'Linux'
+        run: cargo metadata --no-deps --format-version 1 --manifest-path gui/Cargo.toml > /dev/null

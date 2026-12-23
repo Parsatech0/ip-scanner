@@ -1,0 +1,221 @@
+name: Build Desktop GUI
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Release version without the leading v
+        required: false
+        type: string
+        default: "1.1.0"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release version without the leading v
+        required: true
+        default: "1.1.0"
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: GUI windows-x64 + installer
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      VERSION: ${{ inputs.version || github.event.inputs.version || '1.1.0' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            gui -> gui/target
+          key: gui-windows-x64
+
+      - name: Build CLI, GUI and installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cargo build --release --locked
+          if ($LASTEXITCODE -ne 0) { throw 'CLI build failed' }
+          cargo build --release --locked --manifest-path gui/Cargo.toml --bin ip-scanner
+          if ($LASTEXITCODE -ne 0) { throw 'GUI build failed' }
+
+          New-Item -ItemType Directory -Force -Path dist, build\gui, build\portable, release-artifacts | Out-Null
+          Copy-Item target/release/ip-scanner.exe dist/ip-scanner.exe -Force
+          Copy-Item gui/target/release/ip-scanner.exe "dist/IP Scanner.exe" -Force
+
+          cargo build --release --locked --manifest-path gui/Cargo.toml --bin ip-scanner-setup
+          if ($LASTEXITCODE -ne 0) { throw 'Installer build failed' }
+
+          $v = $env:VERSION
+          Copy-Item gui/target/release/ip-scanner-setup.exe "release-artifacts/IPScanner-$v-installer-windows-x64.exe" -Force
+
+          # Portable GUI folder
+          Copy-Item -Path "dist/IP Scanner.exe", "LICENSE", "README.md", "README.fa.md" -Destination build\gui -Force
+          Compress-Archive -Path "build/gui/*" -DestinationPath "release-artifacts/IPScanner-$v-gui-windows-x64.zip" -Force
+
+          # Portable bundle: GUI + CLI + ranges + docs
+          Copy-Item -Path "dist/IP Scanner.exe", "dist/ip-scanner.exe", "LICENSE", "README.md", "README.fa.md" -Destination build\portable -Force
+          New-Item -ItemType Directory -Force -Path build\portable\ranges | Out-Null
+          Copy-Item ranges/cloudflare-v4.txt, ranges/cloudflare-v6.txt build\portable\ranges -Force
+          Compress-Archive -Path "build/portable/*" -DestinationPath "release-artifacts/IPScanner-$v-portable-windows-x64.zip" -Force
+
+          Get-ChildItem release-artifacts | Select-Object Name, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gui-windows-x64
+          path: release-artifacts/*
+          if-no-files-found: error
+          retention-days: 14
+
+  linux:
+    name: GUI linux-x64
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    env:
+      VERSION: ${{ inputs.version || github.event.inputs.version || '1.1.0' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux GUI build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config \
+            libgl1-mesa-dev libegl1-mesa-dev \
+            libx11-dev libxcb1-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev \
+            libwayland-dev libxcursor-dev libxrandr-dev libxi-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "gui -> gui/target"
+          key: gui-linux-x64
+
+      - name: Build GUI
+        run: cargo build --release --locked --manifest-path gui/Cargo.toml --bin ip-scanner
+
+      - name: Package GUI
+        shell: bash
+        run: |
+          set -euo pipefail
+          pkg="IPScanner-${VERSION}-gui-linux-x64"
+          rm -rf "build/${pkg}"
+          mkdir -p "build/${pkg}" release-artifacts
+          cp gui/target/release/ip-scanner "build/${pkg}/ip-scanner"
+          chmod +x "build/${pkg}/ip-scanner"
+          cp README.md README.fa.md LICENSE "build/${pkg}/"
+          cp -r ranges "build/${pkg}/ranges"
+          tar -czf "release-artifacts/${pkg}.tar.gz" -C build "${pkg}"
+          ls -lh release-artifacts
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gui-linux-x64
+          path: release-artifacts/*
+          if-no-files-found: error
+          retention-days: 14
+
+  macos:
+    name: GUI ${{ matrix.asset }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15-intel
+            target: x86_64-apple-darwin
+            asset: macos-intel
+          - runner: macos-15
+            target: aarch64-apple-darwin
+            asset: macos-apple-silicon
+    env:
+      VERSION: ${{ inputs.version || github.event.inputs.version || '1.1.0' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "gui -> gui/target"
+          key: "gui-${{ matrix.asset }}"
+
+      - name: Build GUI
+        run: cargo build --release --locked --manifest-path gui/Cargo.toml --bin ip-scanner --target ${{ matrix.target }}
+
+      - name: Package macOS app bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          NAME="IPScanner-${VERSION}-gui-${{ matrix.asset }}"
+          APP="IP Scanner.app"
+          TARGET="${{ matrix.target }}"
+          rm -rf build
+          mkdir -p "build/${APP}/Contents/MacOS" "build/${APP}/Contents/Resources" build/AppIcon.iconset "build/${NAME}"
+          cp "gui/target/${TARGET}/release/ip-scanner" "build/${APP}/Contents/MacOS/ip-scanner"
+          chmod +x "build/${APP}/Contents/MacOS/ip-scanner"
+
+          for spec in "16 icon_16x16" "32 icon_16x16@2x" "32 icon_32x32" "64 icon_32x32@2x" \
+                      "128 icon_128x128" "256 icon_128x128@2x" "256 icon_256x256" "512 icon_256x256@2x" \
+                      "512 icon_512x512" "1024 icon_512x512@2x"; do
+            set -- $spec
+            sips -z "$1" "$1" logo/logo.png --out "build/AppIcon.iconset/$2.png" >/dev/null
+          done
+          iconutil -c icns build/AppIcon.iconset -o "build/${APP}/Contents/Resources/AppIcon.icns"
+
+          cat > "build/${APP}/Contents/Info.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleName</key>
+            <string>IP Scanner</string>
+            <key>CFBundleDisplayName</key>
+            <string>IP Scanner</string>
+            <key>CFBundleIdentifier</key>
+            <string>com.parsatech0.ipscanner</string>
+            <key>CFBundleExecutable</key>
+            <string>ip-scanner</string>
+            <key>CFBundleIconFile</key>
+            <string>AppIcon</string>
+            <key>CFBundlePackageType</key>
+            <string>APPL</string>
+            <key>CFBundleShortVersionString</key>
+            <string>${VERSION}</string>
+            <key>CFBundleVersion</key>
+            <string>${VERSION}</string>
+            <key>LSMinimumSystemVersion</key>
+            <string>11.0</string>
+            <key>NSHighResolutionCapable</key>
+            <true/>
+          </dict>
+          </plist>
+          EOF
+
+          codesign --force --deep --sign - "build/${APP}"
+          cp -R "build/${APP}" "build/${NAME}/"
+          cp README.md README.fa.md LICENSE "build/${NAME}/"
+          cp -R ranges "build/${NAME}/ranges"
+          mkdir -p release-artifacts
+          ditto -c -k --sequesterRsrc --keepParent "build/${NAME}" "release-artifacts/${NAME}.zip"
+          ls -lh release-artifacts
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gui-${{ matrix.asset }}
+          path: release-artifacts/*
+          if-no-files-found: error
+          retention-days: 14

@@ -1,6 +1,6 @@
 [package]
 name = "ip-scanner"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2021"
 description = "Clean / white IP scanner: runs real TCP, TLS (SNI) and HTTPS probes to find IPs that stay reachable on filtered networks."
 license = "MIT"

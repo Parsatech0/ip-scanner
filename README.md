@@ -2,7 +2,7 @@
 
 <p align="center">
   <strong>Find the IPs that actually work from your own network.</strong><br>
-  One scanning engine. Three ways to use it: a polished desktop app, an installer, and a scriptable CLI.
+  One scanning engine. Everywhere you need it: Windows, Linux, macOS and Android — desktop app, installer, mobile APK and a scriptable CLI.
 </p>
 
 <p align="center">
@@ -21,9 +21,9 @@
 
 ---
 
-IP Scanner is a Windows tool written in Rust for finding **clean / white IPs** — addresses that stay reachable on filtered, throttled, or national-internet networks. Instead of trusting DNS, it connects **straight to each IP** and runs real TCP, TLS (with the SNI you choose) and HTTPS probes, so DNS poisoning or a broken resolver cannot hide a working address.
+IP Scanner is a cross-platform tool written in Rust for finding **clean / white IPs** — addresses that stay reachable on filtered, throttled, or national-internet networks. Instead of trusting DNS, it connects **straight to each IP** and runs real TCP, TLS (with the SNI you choose) and HTTPS probes, so DNS poisoning or a broken resolver cannot hide a working address.
 
-The result is a ranked, fastest-first list of IPs that passed the exact probe you configured, tested from **your** machine on **your** network. The same engine powers the graphical desktop app, the single-file installer, and the command-line scanner.
+The result is a ranked, fastest-first list of IPs that passed the exact probe you configured, tested from **your** device on **your** network. The same engine powers the desktop app (Windows, Linux, macOS), the Windows installer, the Android APK, and the command-line scanner.
 
 ## What makes it useful
 
@@ -33,17 +33,19 @@ The result is a ranked, fastest-first list of IPs that passed the exact probe yo
 | **Three probe depths** | `tcp` (reachability), `tls` (handshake with SNI + certificate check) or `http` (full HTTPS request + response validation) |
 | **Custom success rules** | Presets for Cloudflare and Google, or any domain with your own SNI, `Host`, path and expected response text |
 | **Real network truth** | Every result is measured from your own connection, so it reflects your ISP, region and the current wave of filtering |
-| **Native desktop app** | Dark card-based UI with live progress, stat cards, failure breakdown, color-coded latency and one-click export |
-| **Polished installer** | Per-user install to `%LOCALAPPDATA%\Programs\IP Scanner`, Start Menu / Desktop shortcuts, Apps & Features entry, clean uninstall |
-| **Scriptable CLI** | Random or sequential sampling, CIDR ranges, multi-port scans, TXT / JSON output for automation |
+| **Native desktop app** | Dark card-based UI with live progress, stat cards, failure breakdown, color-coded latency and one-click export — on Windows, Linux and macOS |
+| **Android app** | The same UI as a native, compact single-column APK with clipboard copy and file export |
+| **Polished installer** | Per-user Windows install to `%LOCALAPPDATA%\Programs\IP Scanner`, Start Menu / Desktop shortcuts, Apps & Features entry, clean uninstall |
+| **Scriptable CLI** | Random or sequential sampling, CIDR ranges, multi-port scans, TXT / JSON output for automation — on Windows, Linux and macOS |
 
 ## Choose your interface
 
-| Interface | Platform | Best for |
+| Interface | Platforms | Best for |
 |---|---|---|
-| **Desktop GUI** | Windows 10/11 x64 | Point-and-click scanning, live results table, copy / save the winning IPs |
-| **Installer** | Windows 10/11 x64 | One-click install with shortcuts, no admin rights, proper uninstall entry |
-| **CLI** | Windows x64 | Automation, batch files, large range scans, JSON output for other tools |
+| **Desktop GUI** | Windows x64 · Linux x64 · macOS (Intel + Apple Silicon) | Point-and-click scanning, live results, copy / save the winning IPs |
+| **Android app** | Android 7.0+ (API 24+) · `arm64-v8a` + `armeabi-v7a` | Scanning from the phone that actually uses the filtered connection |
+| **Windows installer** | Windows 10/11 x64 | One-click install with shortcuts, no admin rights, proper uninstall entry |
+| **CLI** | Windows x64 · Linux x64 / arm64 / armv7 · macOS Intel + Apple Silicon | Automation, scripts, large range scans, JSON output for other tools |
 
 ## How a probe works
 
@@ -79,16 +81,25 @@ Every `IP:PORT` goes through up to three real stages:
 
 ### Desktop app
 
+- One shared UI written in Rust with `egui` / `eframe` (no WebView, no Electron, no extra runtime) for Windows, Linux and macOS.
 - Input box for IPs / CIDRs (comma, space, newline separated, `#` comments) with quick-fill **Cloudflare ranges** and **Load file…**.
 - Segmented preset and mode selectors, plus fields for SNI, Host, Path and expected text.
 - Options for ports, concurrency (1–256), timeout, random sampling and IP limit.
 - Live progress bar, **Working / Failed / Speed / Elapsed** stat cards and a per-stage failure breakdown.
-- Sortable-by-latency results table with color-coded total latency, HTTP status badges and `colo` / `server` chips.
+- Results table with color-coded total latency, HTTP status badges and `colo` / `server` chips; on narrow windows (and on Android) it collapses into a clean single-column card layout.
 - **Start / Stop** always available in the header; results found before stopping are kept.
 - **Copy all**, **Save TXT** (`ip:port` lines, fastest first) and **Save JSON** (full details per IP).
-- Built-in custom dark theme with the Segoe UI / Consolas fonts and a radar empty-state animation.
+- Built-in custom dark theme with platform-native fonts and a radar empty-state animation.
 
-### Installer
+### Android app
+
+- Native APK built from the exact same Rust UI layer (`glow` renderer + soft-keyboard support), no browser or WebView.
+- Always uses the compact single-column layout and keeps clear of the system bars.
+- **Copy all** writes to the Android system clipboard through JNI.
+- **Save TXT** / **Save JSON** write the results into the app's storage directory (`Android/data/com.parsatech0.ipscanner/files/`) so no storage permission is needed.
+- Built for both `arm64-v8a` (modern phones) and `armeabi-v7a` (older devices); a universal APK bundles both.
+
+### Installer (Windows)
 
 - Single self-contained `.exe` that embeds the desktop app.
 - Installs per-user (no Administrator prompt) to `%LOCALAPPDATA%\Programs\IP Scanner`.
@@ -96,23 +107,44 @@ Every `IP:PORT` goes through up to three real stages:
 - Uninstall removes the app folder, shortcuts and registry entry completely.
 - Scriptable flags: `--silent`, `--dir <path>`, `--no-shortcuts`, `--no-registry`, `--no-launch`, `--uninstall`.
 
-## Download version 1.0.0
+## Download version 1.1.0
 
-Download the build you need from [GitHub Releases](https://github.com/Parsatech0/ip-scanner/releases/latest). The `v1.0.0` release workflow builds everything on a clean Windows runner and publishes `SHA256SUMS.txt` alongside the binaries.
+Download the build you need from [GitHub Releases](https://github.com/Parsatech0/ip-scanner/releases/latest). The `v1.1.0` release workflow rebuilds every platform on clean GitHub Actions runners and publishes `SHA256SUMS.txt` alongside the binaries.
 
-### Desktop app
+### Windows
 
 | Package | Release asset | Notes |
 |---|---|---|
-| **Installer** | `IPScanner-1.0.0-installer-windows-x64.exe` | Recommended. Installs the app, shortcuts and uninstall entry |
-| GUI zip | `IPScanner-1.0.0-gui-windows-x64.zip` | Portable folder with `IP Scanner.exe` and docs |
-| Portable bundle | `IPScanner-1.0.0-portable-windows-x64.zip` | GUI + CLI + Cloudflare range files in one folder |
+| **Installer** | `IPScanner-1.1.0-installer-windows-x64.exe` | Recommended for desktop. Installs the app, shortcuts and uninstall entry |
+| GUI zip | `IPScanner-1.1.0-gui-windows-x64.zip` | Portable folder with `IP Scanner.exe` and docs |
+| Portable bundle | `IPScanner-1.1.0-portable-windows-x64.zip` | GUI + CLI + Cloudflare range files in one folder |
+| CLI | `IPScanner-1.1.0-cli-windows-x64.exe` | Standalone command-line scanner |
 
-### CLI
+### Linux
 
-| Platform | Release asset |
-|---|---|
-| Windows x64 | `IPScanner-1.0.0-cli-windows-x64.exe` |
+| Package | Release asset | Notes |
+|---|---|---|
+| CLI x64 | `IPScanner-1.1.0-cli-linux-x64` | Static-style glibc build for modern x86_64 distros |
+| CLI arm64 | `IPScanner-1.1.0-cli-linux-arm64` | For ARM64 servers / SBCs / Raspberry Pi OS 64-bit |
+| CLI armv7 | `IPScanner-1.1.0-cli-linux-armv7` | For 32-bit ARM boards |
+| GUI x64 | `IPScanner-1.1.0-gui-linux-x64.tar.gz` | Portable folder with `ip-scanner`, docs and `ranges/` |
+
+### macOS
+
+| Package | Release asset | Notes |
+|---|---|---|
+| CLI Intel | `IPScanner-1.1.0-cli-macos-intel` | For Intel Macs (x86_64) |
+| CLI Apple Silicon | `IPScanner-1.1.0-cli-macos-apple-silicon` | For M1 / M2 / M3 / M4 Macs (arm64) |
+| GUI Intel | `IPScanner-1.1.0-gui-macos-intel.zip` | Zip containing `IP Scanner.app` (ad-hoc signed) |
+| GUI Apple Silicon | `IPScanner-1.1.0-gui-macos-apple-silicon.zip` | Zip containing `IP Scanner.app` (ad-hoc signed) |
+
+### Android
+
+| Package | Release asset | Notes |
+|---|---|---|
+| **Universal APK** | `IPScanner-1.1.0-android-universal.apk` | Recommended — includes both ARM ABIs |
+| APK arm64-v8a | `IPScanner-1.1.0-android-arm64-v8a.apk` | Smaller download for modern 64-bit phones |
+| APK armeabi-v7a | `IPScanner-1.1.0-android-armeabi-v7a.apk` | For older 32-bit Android devices |
 
 ### Checksums
 
@@ -120,48 +152,100 @@ Download the build you need from [GitHub Releases](https://github.com/Parsatech0
 |---|---|
 | `SHA256SUMS.txt` | SHA-256 checksum of every asset in the release |
 
-Verify a download in PowerShell:
+Verify a download in PowerShell, Linux/macOS shell, or on Android with `sha256sum` from Termux:
 
 ```powershell
-Get-FileHash .\IPScanner-1.0.0-installer-windows-x64.exe -Algorithm SHA256
+# Windows PowerShell
+Get-FileHash .\IPScanner-1.1.0-installer-windows-x64.exe -Algorithm SHA256
 ```
 
-> **SmartScreen note:** the binaries are not code-signed, so Windows may show *"Windows protected your PC"*. Choose **More info → Run anyway**. This is expected for an unsigned open-source build.
+```bash
+# Linux / macOS
+sha256sum -c SHA256SUMS.txt --ignore-missing
+```
+
+> **Windows SmartScreen note:** the binaries are not code-signed, so Windows may show *"Windows protected your PC"*. Choose **More info → Run anyway**. This is expected for an unsigned open-source build.
+>
+> **macOS Gatekeeper note:** the app is ad-hoc signed, not notarized. If macOS blocks the first launch, right-click the app → **Open**, or run `xattr -dr com.apple.quarantine "IP Scanner.app"`.
+>
+> **Android signing note:** release APKs are signed automatically by CI. If the repository's optional keystore secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`) are not configured, CI signs with an ephemeral key, so you may need to uninstall the previous version before installing a newer one.
 
 ## Quick start
 
-### Desktop app (recommended)
+### Windows desktop app (recommended)
 
-1. Run `IPScanner-1.0.0-installer-windows-x64.exe`, press **Install**, and launch **IP Scanner** from the Start Menu (or run `IP Scanner.exe` directly — installation is optional).
+1. Run `IPScanner-1.1.0-installer-windows-x64.exe`, press **Install**, and launch **IP Scanner** from the Start Menu (or run `IP Scanner.exe` directly — installation is optional).
 2. Keep the **Cloudflare** preset, or pick **Google** / **Custom domain**.
 3. Choose the probe mode: leave **HTTP** for the full check, or use **TLS** / **TCP** on heavily filtered or national-internet connections.
 4. Adjust ports, concurrency, timeout, random sampling and the IP limit if needed.
-5. Press **Start scan** in the header. Working IPs appear in the table the moment they are found, fastest first.
+5. Press **Start scan** in the header. Working IPs appear in the results the moment they are found, fastest first.
 6. Use **Copy all**, **Save TXT** or **Save JSON** to take the results with you.
+
+### Linux desktop app
+
+Install the usual desktop runtime libraries once, then run the binary inside the extracted folder:
+
+```bash
+# Debian / Ubuntu
+sudo apt-get install -y libgl1 libegl1 libxkbcommon0 libx11-6 libwayland-client0 libglib2.0-0
+
+# Fedora
+sudo dnf install -y mesa-libGL mesa-libEGL libxkbcommon libX11 wayland-libs-client glib2
+
+tar -xzf IPScanner-1.1.0-gui-linux-x64.tar.gz
+cd IPScanner-1.1.0-gui-linux-x64
+chmod +x ip-scanner
+./ip-scanner
+```
+
+`Save TXT` / `Save JSON` use the system file dialog through XDG Desktop Portal (`xdg-desktop-portal` + a portal backend such as `xdg-desktop-portal-gtk`). On minimal WMs install those, or use the CLI with `--output`.
+
+### macOS desktop app
+
+```bash
+# Choose the zip that matches your Mac
+unzip IPScanner-1.1.0-gui-macos-apple-silicon.zip
+cd IPScanner-1.1.0-gui-macos-apple-silicon   # or ...-gui-macos-intel
+xattr -dr com.apple.quarantine "IP Scanner.app"
+open "IP Scanner.app"
+```
+
+You can copy `IP Scanner.app` into `/Applications`. If you prefer the terminal, the CLI binaries run directly after `chmod +x` and the same quarantine removal (`xattr -d com.apple.quarantine IPScanner-1.1.0-cli-macos-apple-silicon`).
+
+### Android app
+
+1. Download `IPScanner-1.1.0-android-universal.apk` (or the per-ABI APK for your phone) to your device.
+2. Open it with your file manager and allow **Install unknown apps** for that file manager or browser when asked.
+3. Launch **IP Scanner** from the app drawer, choose a preset and probe mode, and tap **Start scan**.
+4. Use **Copy all** for the clipboard, or **Save TXT** / **Save JSON** and pick the files up from `Android/data/com.parsatech0.ipscanner/files/` (for example through the Files app or `adb pull`).
 
 ### CLI
 
-```powershell
+Use the binary name for your platform below (`.exe` on Windows, no extension on Linux/macOS):
+
+```bash
 # 1) Clean Cloudflare IPs: random sample from the official ranges
-.\IPScanner-1.0.0-cli-windows-x64.exe --file ranges\cloudflare-v4.txt --random --limit 1000 --output clean-ips.txt
+./IPScanner-1.1.0-cli-linux-x64 --file ranges/cloudflare-v4.txt --random --limit 1000 --output clean-ips.txt
 
 # 2) Scan a whole /24 sequentially
-.\IPScanner-1.0.0-cli-windows-x64.exe --cidr 104.16.0.0/24
+./IPScanner-1.1.0-cli-linux-x64 --cidr 104.16.0.0/24
 
 # 3) Several ranges and ports at once
-.\IPScanner-1.0.0-cli-windows-x64.exe --cidr 104.16.0.0/24,172.64.0.0/24 --ports 443,2053,8443 --concurrency 96
+./IPScanner-1.1.0-cli-linux-x64 --cidr 104.16.0.0/24,172.64.0.0/24 --ports 443,2053,8443 --concurrency 96
 
 # 4) Your own domain behind Cloudflare
-.\IPScanner-1.0.0-cli-windows-x64.exe --cidr 104.16.0.0/13 --random --limit 500 --preset generic --sni vpn.example.com
+./IPScanner-1.1.0-cli-linux-x64 --cidr 104.16.0.0/13 --random --limit 500 --preset generic --sni vpn.example.com
 
 # 5) National internet / heavy filtering: only check who answers at all
-.\IPScanner-1.0.0-cli-windows-x64.exe --cidr 1.1.1.1,8.8.8.8 --mode tcp
+./IPScanner-1.1.0-cli-linux-x64 --cidr 1.1.1.1,8.8.8.8 --mode tcp
 
 # 6) Full JSON details for further processing
-.\IPScanner-1.0.0-cli-windows-x64.exe --file ranges\cloudflare-v4.txt --random --limit 2000 --output results.json
+./IPScanner-1.1.0-cli-linux-x64 --file ranges/cloudflare-v4.txt --random --limit 2000 --output results.json
 ```
 
-> Keep the `ranges\` folder next to the CLI executable, or pass full paths.
+On Windows use `.\IPScanner-1.1.0-cli-windows-x64.exe` instead. On Linux/macOS run `chmod +x` on the CLI file and on macOS remove the quarantine attribute once.
+
+> Keep the `ranges/` folder next to the CLI executable, or pass full paths.
 
 Sample output:
 
@@ -202,7 +286,7 @@ Scan finished
 
 During national-internet periods or heavy filtering waves, most of the internet is unreachable and only some IPs, ports or SNIs pass through. This is the workflow the scanner was built for:
 
-1. **Run it on the same network you want to use** — the same machine and ISP you will connect from.
+1. **Run it on the same network you want to use** — the same device (or at least the same phone/computer and ISP you will connect from). That is why the Android build exists: scan from the phone that will actually use the clean IP.
 2. Provide candidate ranges or a list of known IPs (for example CDN ranges).
 3. Match the probe mode to your goal:
    - Want to know which IPs are "alive" at all? → `--mode tcp`
@@ -216,26 +300,56 @@ Because the scanner never depends on DNS, a poisoned or broken resolver cannot s
 
 ### Requirements
 
-- Windows 10/11 x64
-- Rust stable with the MSVC toolchain (`rustup default stable-msvc`)
-- MSVC Build Tools (C++ workload) for linking
-- No Node.js, no WebView2, no extra runtimes — the GUI is native Rust (`eframe` / `egui`)
+- Rust stable (MSVC toolchain on Windows, default toolchains on Linux/macOS)
+- Windows: MSVC Build Tools (C++ workload) for linking; no Node.js, no WebView2
+- Linux GUI: `pkg-config`, OpenGL (`libgl1-mesa-dev`, `libegl1-mesa-dev`), X11/XCB, `libxkbcommon-dev`, `libwayland-dev`, `libxcursor-dev`, `libxrandr-dev`, `libxi-dev`
+- macOS: Xcode Command Line Tools
+- Android: Android SDK (platform 35, build-tools 35.0.0), Android NDK 27, JDK 17, Rust targets `aarch64-linux-android` + `armv7-linux-androideabi`, and `cargo-apk`
 
 ### Test and build
 
-```powershell
+```bash
 cd ip-scanner
 cargo test --release
+
+# CLI (any desktop OS)
 cargo build --release
+
+# Desktop GUI (needs the Linux dev packages on Linux)
+cargo build --release --manifest-path gui/Cargo.toml --bin ip-scanner
+
+# Windows installer (after copying the GUI to dist/IP Scanner.exe)
+cargo build --release --manifest-path gui/Cargo.toml --bin ip-scanner-setup
 ```
 
-Outputs: `target\release\ip-scanner.exe` (CLI) and `gui\target\release\ip-scanner.exe` (GUI), then the installer at `gui\target\release\ip-scanner-setup.exe`.
+Outputs: `target/release/ip-scanner` (CLI), `gui/target/release/ip-scanner` (GUI), then the installer at `gui/target/release/ip-scanner-setup.exe`.
 
-The one-step script builds everything and copies the results into `dist\`:
+On Windows the one-step script builds everything and copies the results into `dist\`:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File build.ps1
 ```
+
+The same script updates `dist\` with the CLI, GUI and versioned installer. On macOS and Linux `build.ps1` is not used — build the CLI and GUI with Cargo as shown above and wrap the GUI binary in an `.app` bundle on macOS if you want one locally.
+
+### Build the Android APK
+
+```bash
+rustup target add aarch64-linux-android armv7-linux-androideabi
+cargo install --git https://github.com/rust-mobile/cargo-apk.git --rev c34e8364b40c5929fef9bfe29b927f741f648734 cargo-apk
+
+# Point these at your SDK / NDK / JDK
+export ANDROID_HOME="$HOME/Android/Sdk"
+export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
+
+cd gui
+cargo apk build --release --lib                         # universal (both ABIs)
+cargo apk build --release --lib --target aarch64-linux-android   # arm64-v8a only
+cargo apk build --release --lib --target armv7-linux-androideabi # armeabi-v7a only
+```
+
+Signed APKs are written to `gui/target/release/apk/ip-scanner.apk`. For release signing, set `CARGO_APK_RELEASE_KEYSTORE` and `CARGO_APK_RELEASE_KEYSTORE_PASSWORD` (or let CI generate a key).
 
 > If Cargo cannot reach crates.io from behind a proxy, set `HTTP_PROXY` / `HTTPS_PROXY` (and `CARGO_HTTP_MULTIPLEXING=false` if HTTP/2 resets) before building.
 
@@ -243,28 +357,42 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 
 | Workflow | Responsibility |
 |---|---|
-| [`ci.yml`](.github/workflows/ci.yml) | Runs the test suite on every push and pull request |
-| [`release.yml`](.github/workflows/release.yml) | Builds the CLI, GUI and installer, packages the release assets, generates `SHA256SUMS.txt` and publishes the **v1.0.0** GitHub Release |
+| [`ci.yml`](.github/workflows/ci.yml) | Tests the engine/CLI and checks the desktop GUI + installer on Linux, Windows and macOS for every push and pull request |
+| [`build-cli.yml`](.github/workflows/build-cli.yml) | Reusable workflow: builds CLI binaries for Linux x64 / arm64 / armv7, macOS Intel / Apple Silicon and Windows x64 |
+| [`build-gui.yml`](.github/workflows/build-gui.yml) | Reusable workflow: builds the desktop GUI for Linux, macOS (Intel + Apple Silicon app bundles) and Windows, plus the Windows installer and portable bundles |
+| [`build-android.yml`](.github/workflows/build-android.yml) | Reusable workflow: builds and signs universal, `arm64-v8a` and `armeabi-v7a` APKs with the Android SDK/NDK |
+| [`release.yml`](.github/workflows/release.yml) | Triggered by `v*` tags (or manually): calls the three build workflows, collects every artifact, generates `SHA256SUMS.txt` and publishes the GitHub Release |
 
-Pushing the exact tag `v1.0.0` starts the release workflow. It can also be run manually from the Actions tab.
+Pushing a tag such as `v1.1.0` starts the release workflow. The individual build workflows can also be run manually from the Actions tab.
+
+Android signing secrets (optional, repository **Settings → Secrets and variables → Actions**):
+
+| Secret | Purpose |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | Base64 of your release keystore (`.jks`) with a single key |
+| `ANDROID_KEYSTORE_PASSWORD` | Store password (also used as the key password by `cargo-apk`) |
 
 ## Repository map
 
 ```text
-src/                     CLI scanner and shared probing library
-  main.rs                CLI entry point, progress, summary and output
-  lib.rs                 Library exports shared by CLI and GUI
-  input.rs               IP / CIDR / port parsing and IP selection
-  probe.rs               TCP / TLS / HTTP probing engine
-ranges/                  Official Cloudflare IPv4 and IPv6 ranges
-gui/                     Desktop app (egui / eframe) and installer
-  src/main.rs            GUI window, theme and scan worker
-  src/bin/setup.rs       Installer / uninstaller
-  assets/icon.ico        App icon and Windows version resource
-logo/                    Banner and logo artwork used in the docs
-dist/                    Prebuilt release binaries
-build.ps1                One-step CLI + GUI + installer build
-.github/workflows/       CI and release automation
+src/                       CLI scanner and shared probing library
+  main.rs                  CLI entry point, progress, summary and output
+  lib.rs                   Library exports shared by CLI and GUI
+  input.rs                 IP / CIDR / port parsing and IP selection
+  probe.rs                 TCP / TLS / HTTP probing engine
+ranges/                    Official Cloudflare IPv4 and IPv6 ranges
+gui/                       Shared GUI library + desktop app + installer + Android metadata
+  src/app.rs               Shared egui UI (desktop and Android, responsive compact layout)
+  src/lib.rs               Library / Android entry point (android_main)
+  src/main.rs              Desktop entry point
+  src/android.rs           Android glue: activity pointers, storage dir and JNI clipboard
+  src/bin/setup.rs         Windows installer / uninstaller
+  android-res/             Android launcher icons (mipmap-*)
+  assets/icon.ico          App icon and Windows version resource
+logo/                      Banner and logo artwork used in the docs
+dist/                      Prebuilt Windows release binaries
+build.ps1                  One-step Windows CLI + GUI + installer build
+.github/workflows/         CI, reusable platform builds and release automation
 ```
 
 ## Security and responsible use
@@ -279,12 +407,17 @@ IP Scanner only performs standard TCP, TLS and HTTPS connection tests against th
 - **The scan is slow or the connection drops:** lower concurrency (for example 16–32) and raise the timeout. Avoid scanning huge ranges sequentially on a weak line.
 - **Large ranges are rejected:** ranges bigger than memory limits (over 1,000,000 IPs) require `--random --limit N`; IPv6 Cloudflare ranges are enormous and should always be sampled this way.
 - **PowerShell removes `--expect ""`:** use `--no-expect` instead.
+- **Linux GUI does not start:** install the runtime libraries (`libgl1`, `libegl1`, `libxkbcommon0`, `libx11-6`, `libwayland-client0`) and make sure `chmod +x ip-scanner` was applied. The app needs either an X11 or Wayland session with OpenGL (Mesa software rendering also works).
+- **Linux save dialog does not open:** install `xdg-desktop-portal` and a backend such as `xdg-desktop-portal-gtk`; or use the CLI's `--output`.
+- **macOS says the app is damaged or cannot be opened:** remove the quarantine flag with `xattr -dr com.apple.quarantine "IP Scanner.app"`, or right-click → **Open**.
+- **Android does not install the APK:** allow **Install unknown apps** for the app opening the APK; if you installed an earlier CI-signed build, uninstall it first. Use the universal APK if you are unsure which ABI your phone needs.
+- **Android exports are hard to find:** `Save TXT` / `Save JSON` write to `Android/data/com.parsatech0.ipscanner/files/`; use the system Files app, a file manager with Android/data access, or `adb pull /sdcard/Android/data/com.parsatech0.ipscanner/files/`.
 - **SmartScreen blocks the installer:** choose **More info → Run anyway**; the binaries are unsigned.
 - **Antivirus flags the installer:** it is a self-extracting installer written in Rust that embeds the app and creates shortcuts — a common false positive for unsigned installers.
 
 ## Contributing
 
-Issues and pull requests are welcome. Please include the app version, Windows version, interface (GUI / CLI / installer), the exact options used, and the relevant output — with any sensitive hostnames removed.
+Issues and pull requests are welcome. Please include the app version, operating system (and Android version / ABI if relevant), interface (desktop GUI / Android / CLI / installer), the exact options used, and the relevant output — with any sensitive hostnames removed.
 
 ## License
 

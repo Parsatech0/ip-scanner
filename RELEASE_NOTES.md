@@ -1,5 +1,57 @@
 # IP Scanner — Release Notes
 
+## v1.1.0
+
+**IP Scanner goes cross-platform.** Version 1.1.0 brings the same direct-to-IP probing engine to **Linux**, **macOS** and **Android**, alongside an updated Windows build. Every artifact is built automatically on clean GitHub Actions runners and published with `SHA256SUMS.txt`.
+
+### Highlights
+
+- **Linux support**
+  - Desktop GUI (`x64`) packaged as a portable `.tar.gz` with `ip-scanner`, docs and Cloudflare ranges
+  - CLI binaries for `x64`, `arm64` and `armv7`
+- **macOS support**
+  - Desktop GUI as `IP Scanner.app` bundles for **Intel** and **Apple Silicon** (ad-hoc signed, zipped)
+  - CLI binaries for Intel and Apple Silicon
+- **Android app**
+  - Native APK built from the same Rust `egui` / `eframe` UI using the compact single-column layout
+  - `arm64-v8a` and `armeabi-v7a` ABIs plus a universal APK
+  - System clipboard via JNI (`Copy all`) and TXT / JSON export to the app's storage directory
+  - Release signing through `ANDROID_KEYSTORE_BASE64` / `ANDROID_KEYSTORE_PASSWORD` secrets, with an automatic ephemeral CI key when secrets are not set
+- **Responsive compact GUI**
+  - The desktop window now adapts below 880 px width into the same single-column stacked layout used on Android, so the app stays usable on small screens and tiled windows
+- **Shared UI refactor**
+  - The GUI is now a library (`ip_scanner_gui`) shared by the Windows/Linux/macOS desktop binaries and the Android `android_main` entry point, with platform-native font fallbacks (Segoe UI on Windows, Arial/Courier New on macOS, DejaVu/Liberation/Noto on Linux, Roboto on Android)
+- **New build and release automation**
+  - `build-cli.yml`, `build-gui.yml` and `build-android.yml` reusable workflows called by a tag-driven `release.yml`
+  - Matrix CI across Linux, Windows and macOS
+  - Automatic collection of all platform artifacts, `SHA256SUMS.txt` generation and GitHub Release publishing
+
+### Release assets
+
+| Platform | Asset | Description |
+|---|---|---|
+| Windows | `IPScanner-1.1.0-installer-windows-x64.exe` | Recommended installer (per-user, shortcuts, uninstall entry) |
+| Windows | `IPScanner-1.1.0-gui-windows-x64.zip` | Portable desktop app with docs |
+| Windows | `IPScanner-1.1.0-portable-windows-x64.zip` | GUI + CLI + Cloudflare range files |
+| Windows | `IPScanner-1.1.0-cli-windows-x64.exe` | Command-line scanner |
+| Linux | `IPScanner-1.1.0-gui-linux-x64.tar.gz` | Portable desktop app with docs and ranges |
+| Linux | `IPScanner-1.1.0-cli-linux-x64` / `-linux-arm64` / `-linux-armv7` | Command-line scanner |
+| macOS | `IPScanner-1.1.0-gui-macos-intel.zip` / `-gui-macos-apple-silicon.zip` | `IP Scanner.app` bundle |
+| macOS | `IPScanner-1.1.0-cli-macos-intel` / `-cli-macos-apple-silicon` | Command-line scanner |
+| Android | `IPScanner-1.1.0-android-universal.apk` | Universal APK (`arm64-v8a` + `armeabi-v7a`) |
+| Android | `IPScanner-1.1.0-android-arm64-v8a.apk` / `-android-armeabi-v7a.apk` | Per-ABI APKs |
+| All | `SHA256SUMS.txt` | SHA-256 checksums for all assets |
+
+### Notes
+
+- Windows binaries are still not code-signed, so SmartScreen may ask you to confirm with **More info → Run anyway**.
+- macOS builds are ad-hoc signed, not notarized: right-click → **Open**, or run `xattr -dr com.apple.quarantine "IP Scanner.app"` on first launch.
+- Linux GUI needs OpenGL / X11 or Wayland runtime libraries (`libgl1`, `libegl1`, `libxkbcommon0`, `libx11-6`, `libwayland-client0`); `Save TXT` / `Save JSON` use the XDG Desktop Portal.
+- Android requires **Android 7.0+ (API 24+)** and allows installing unknown apps (sideloading).
+- If no Android keystore secrets are configured, CI signs APKs with an ephemeral key; uninstall older builds before installing a newer one.
+
+---
+
 ## v1.0.0
 
 First public release of **IP Scanner** — a Windows tool written in Rust that finds clean / white IPs that stay reachable on filtered and national-internet connections.

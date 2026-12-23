@@ -12,7 +12,23 @@
 //!   * `--no-registry`      skip the "Apps & features" registration
 //!   * `--no-launch`        do not start the app after a successful install
 
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
+#[cfg(not(windows))]
+fn main() {
+    eprintln!(
+        "IP Scanner Setup is only needed on Windows. On Linux, macOS and Android use the portable build."
+    );
+    std::process::exit(1);
+}
+
+#[cfg(windows)]
+fn main() -> eframe::Result {
+    windows::main()
+}
+
+#[cfg(windows)]
+mod windows {
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -620,7 +636,7 @@ impl SetupApp {
     }
 }
 
-fn main() -> eframe::Result {
+pub fn main() -> eframe::Result {
     let opts = Options::parse();
 
     if opts.silent {
@@ -673,3 +689,5 @@ fn main() -> eframe::Result {
         }),
     )
 }
+
+} // mod windows
