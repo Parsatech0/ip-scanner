@@ -136,7 +136,7 @@ jobs:
           - runner: macos-15-intel
             target: x86_64-apple-darwin
             asset: macos-intel
-          - runner: macos-15
+          - runner: macos-15-intel
             target: aarch64-apple-darwin
             asset: macos-apple-silicon
     env:
