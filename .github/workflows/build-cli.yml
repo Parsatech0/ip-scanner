@@ -35,7 +35,7 @@ jobs:
             target: aarch64-unknown-linux-gnu
             asset: linux-arm64
             ext: ""
-            packages: gcc-aarch64-linux-gnu
+            packages: gcc-aarch64-linux-gnu libc6-dev-arm64-cross
             cc: aarch64-linux-gnu-gcc
             ar: aarch64-linux-gnu-gcc-ar
             linker: aarch64-linux-gnu-gcc
@@ -43,7 +43,7 @@ jobs:
             target: armv7-unknown-linux-gnueabihf
             asset: linux-armv7
             ext: ""
-            packages: gcc-arm-linux-gnueabihf
+            packages: gcc-arm-linux-gnueabihf libc6-dev-armhf-cross
             cc: arm-linux-gnueabihf-gcc
             ar: arm-linux-gnueabihf-gcc-ar
             linker: arm-linux-gnueabihf-gcc
