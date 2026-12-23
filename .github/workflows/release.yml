@@ -78,7 +78,12 @@ jobs:
         run: |
           set -euo pipefail
           ls -lh
-          sha256sum * > SHA256SUMS.txt
+          mapfile -t files < <(find . -maxdepth 1 -type f ! -name 'SHA256SUMS.txt' -printf '%f\n' | sort)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo 'No release assets found' >&2
+            exit 1
+          fi
+          sha256sum -- "${files[@]}" > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Publish GitHub Release
