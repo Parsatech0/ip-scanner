@@ -6,3 +6,5 @@
 *.lock text eol=lf
 *.rs text eol=lf
 *.toml text eol=lf
+data/countries/*.txt text eol=lf
+scripts/*.py text eol=lf

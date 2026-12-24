@@ -20,7 +20,8 @@ use colored::Colorize;
 use futures::stream::{self, StreamExt};
 use indicatif::{ProgressBar, ProgressStyle};
 
-use ip_scanner::input::{collect_ranges, parse_ports, select_ips};
+use ip_scanner::countries;
+use ip_scanner::input::{collect_explicit_ranges, parse_ports, select_ips};
 use ip_scanner::probe::{probe, Mode, ProbeConfig, Record};
 
 /// How many working IPs are printed in the final table.
@@ -28,17 +29,29 @@ const TOP_SHOWN: usize = 25;
 
 const EXAMPLES: &str = "\
 EXAMPLES:
+  Scan IP ranges registered to a country (bundled offline, no download needed):
+    ip-scanner --country IR --random --limit 1000 --output clean-ips.txt
+
+  Pick one or more countries by ISO code or name (comma separated):
+    ip-scanner --country ir,de --random --limit 500 --ports 443,2053
+
+  Include a country's IPv6 prefixes as well (country scans default to IPv4):
+    ip-scanner --country DE --include-ipv6 --random --limit 500
+
+  List every bundled country with its IPv4 / IPv6 prefix counts:
+    ip-scanner --list-countries
+
   Find clean Cloudflare IPs (random sample from the official ranges):
     ip-scanner --file ranges/cloudflare-v4.txt --random --limit 1000 --output clean-ips.txt
 
   Scan one /24 sequentially and save full details as JSON:
     ip-scanner --cidr 104.16.0.0/24 --output results.json
 
-  Scan several ranges and ports at once:
-    ip-scanner --cidr 104.16.0.0/24,172.64.0.0/24 --ports 443,2053,8443 --concurrency 96
+  Scan several ranges and ports at once (country ranges can be mixed with --cidr / --file):
+    ip-scanner --country IR --cidr 104.16.0.0/24 --ports 443,2053,8443 --concurrency 96
 
   Probe your own domain (e.g. behind Cloudflare) instead of the preset probe:
-    ip-scanner --cidr 104.16.0.0/13 --random --limit 500 --preset generic --sni vpn.example.com
+    ip-scanner --country DE --random --limit 500 --preset generic --sni vpn.example.com
 
   Reachability test only (good on a heavily restricted / national network):
     ip-scanner --cidr 1.1.1.1,8.8.8.8 --mode tcp
@@ -48,6 +61,9 @@ OUTPUT:
   --output file.json  full details for every working IP (latency, status, server, colo, ...)
 
 NOTES:
+  * --country uses embedded RIR-delegated ranges from ipverse/country-ip-blocks (CC0-1.0,
+    snapshot 2026-12-24); it reflects registration country, not street geolocation.
+  * Country scans use IPv4 prefixes by default; add --include-ipv6 to include IPv6 prefixes.
   * The probe connects straight to each IP and sets SNI + Host explicitly; no DNS is used.
   * 'clean' / 'white' means: the IP passed the configured probe from THIS machine/network.
   * Only scan ranges you are allowed to test, and keep --concurrency reasonable.
@@ -68,6 +84,19 @@ struct Args {
     /// Read IPs / CIDRs from a file (one per line, '#' starts a comment)
     #[arg(long, short = 'f', value_name = "FILE")]
     file: Option<PathBuf>,
+
+    /// Scan the bundled IP ranges of these countries (ISO code or name, e.g. IR or ir,de);
+    /// repeatable and comma separated
+    #[arg(long = "country", value_name = "COUNTRY", value_delimiter = ',')]
+    countries: Vec<String>,
+
+    /// Also include IPv6 prefixes for --country (country scans default to IPv4 only)
+    #[arg(long)]
+    include_ipv6: bool,
+
+    /// List all bundled countries (code, name, IPv4 / IPv6 prefix counts) and exit
+    #[arg(long)]
+    list_countries: bool,
 
     /// Probe preset (sets default SNI / path / expected text)
     #[arg(long, value_enum, default_value_t = Preset::Cloudflare)]
@@ -216,6 +245,10 @@ async fn main() {
 }
 
 async fn run(args: Args) -> Result<()> {
+    if args.list_countries {
+        print!("{}", countries::table());
+        return Ok(());
+    }
     if args.concurrency == 0 {
         bail!("--concurrency must be at least 1");
     }
@@ -225,7 +258,21 @@ async fn run(args: Args) -> Result<()> {
 
     let settings = resolve_probe(&args)?;
     let ports = parse_ports(&args.ports)?;
-    let ranges = collect_ranges(&args.cidrs, args.file.as_deref())?;
+
+    let (country_list, country_ranges) = if args.countries.is_empty() {
+        (Vec::new(), Vec::new())
+    } else {
+        let (list, ranges) = countries::collect_ranges(&args.countries, args.include_ipv6)?;
+        (list, ranges)
+    };
+    let country_entry_count = country_ranges.len();
+    let mut ranges = collect_explicit_ranges(&args.cidrs, args.file.as_deref())?;
+    ranges.extend(country_ranges);
+    if ranges.is_empty() {
+        bail!(
+            "no IPs or CIDRs given — use --country <CODE>, --cidr <IP/CIDR> or --file <FILE> (see --help for examples)"
+        );
+    }
     let selection = select_ips(&ranges, args.limit, args.random)?;
 
     let ip_count = selection.ips.len();
@@ -242,6 +289,23 @@ async fn run(args: Args) -> Result<()> {
 
     println!("{}", "IP Scanner — clean / white IP finder".green().bold());
     println!("  preset   : {}", args.preset.as_str());
+    if !country_list.is_empty() {
+        println!(
+            "  countries: {} -> {} {} entries (bundled RIR-delegated ranges, snapshot {})",
+            country_list
+                .iter()
+                .map(|c| c.label())
+                .collect::<Vec<_>>()
+                .join(", "),
+            commas(country_entry_count as u128),
+            if args.include_ipv6 {
+                "IPv4 + IPv6"
+            } else {
+                "IPv4"
+            },
+            countries::snapshot()
+        );
+    }
     println!(
         "  probe    : mode={}  sni={}  host={}  path={}  expect={}",
         args.mode.as_str(),
@@ -538,6 +602,25 @@ mod tests {
         assert_eq!(commas(1_000), "1,000");
         assert_eq!(commas(4_919_552), "4,919,552");
         assert_eq!(commas(u128::MAX), "340,282,366,920,938,463,463,374,607,431,768,211,455");
+    }
+
+    #[test]
+    fn parses_country_options() {
+        let args = Args::parse_from([
+            "ip-scanner",
+            "--country",
+            "ir,de",
+            "--country",
+            "Iran",
+            "--include-ipv6",
+        ]);
+        assert_eq!(args.countries, vec!["ir", "de", "Iran"]);
+        assert!(args.include_ipv6);
+        assert!(!args.list_countries);
+
+        let args = Args::parse_from(["ip-scanner", "--list-countries"]);
+        assert!(args.list_countries);
+        assert!(args.countries.is_empty());
     }
 
     #[test]

@@ -1,0 +1,14 @@
+# Country: Guinea-Bissau (GW)
+# Source: ipverse/country-ip-blocks (CC0-1.0) — RIR delegation, aggregated
+# Snapshot: 2026-12-24
+# IPv4: 6 prefixes
+102.201.160.0/22
+102.219.174.0/23
+154.73.60.0/22
+196.49.130.0/24
+196.60.172.0/24
+197.214.80.0/20
+# IPv6: 3 prefixes
+2001:43f8:1a50::/47
+2c0f:ec50::/32
+2c0f:f928::/32

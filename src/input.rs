@@ -104,8 +104,9 @@ pub fn parse_entry(raw: &str) -> Result<IpRange> {
     }
 }
 
-/// Gather all `--cidr` values and all entries from the `--file` (one per line, `#` comments).
-pub fn collect_ranges(cidrs: &[String], file: Option<&Path>) -> Result<Vec<IpRange>> {
+/// Gather all `--cidr` values and all entries from the `--file` (one per line, `#` comments)
+/// without requiring the result to be non-empty.
+pub fn collect_explicit_ranges(cidrs: &[String], file: Option<&Path>) -> Result<Vec<IpRange>> {
     let mut ranges = Vec::new();
 
     for cidr in cidrs {
@@ -128,9 +129,15 @@ pub fn collect_ranges(cidrs: &[String], file: Option<&Path>) -> Result<Vec<IpRan
         }
     }
 
+    Ok(ranges)
+}
+
+/// Gather all `--cidr` values and all entries from the `--file` (one per line, `#` comments).
+pub fn collect_ranges(cidrs: &[String], file: Option<&Path>) -> Result<Vec<IpRange>> {
+    let ranges = collect_explicit_ranges(cidrs, file)?;
     if ranges.is_empty() {
         bail!(
-            "no IPs or CIDRs given — use --cidr <IP/CIDR> or --file <FILE> (see --help for examples)"
+            "no IPs or CIDRs given — use --country <CODE>, --cidr <IP/CIDR> or --file <FILE> (see --help for examples)"
         );
     }
     Ok(ranges)

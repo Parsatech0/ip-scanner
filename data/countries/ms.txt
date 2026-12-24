@@ -1,0 +1,7 @@
+# Country: Montserrat (MS)
+# Source: ipverse/country-ip-blocks (CC0-1.0) — RIR delegation, aggregated
+# Snapshot: 2026-12-24
+# IPv4: 2 prefixes
+199.7.90.0/24
+208.90.112.0/22
+# IPv6: 0 prefixes

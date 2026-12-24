@@ -1,0 +1,8 @@
+# Country: Tuvalu (TV)
+# Source: ipverse/country-ip-blocks (CC0-1.0) — RIR delegation, aggregated
+# Snapshot: 2026-12-24
+# IPv4: 1 prefixes
+202.2.96.0/19
+# IPv6: 2 prefixes
+2400:3500::/32
+2401:c720::/32

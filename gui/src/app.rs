@@ -8,13 +8,14 @@
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use eframe::egui;
 use egui_extras::{Column, TableBuilder};
 use futures::stream::{self, StreamExt};
-use ip_scanner::input::{parse_entries, parse_ports, select_ips};
+use ip_scanner::countries;
+use ip_scanner::input::{parse_entries, parse_ports, select_ips, IpRange};
 use ip_scanner::probe::{probe, Mode, ProbeConfig, Record};
 
 const APP_TITLE: &str = "IP Scanner";
@@ -58,6 +59,17 @@ const CLOUDFLARE_V4: &str = "\
 104.24.0.0/14
 172.64.0.0/13
 131.0.72.0/22";
+
+fn cloudflare_v4_ranges() -> &'static [IpRange] {
+    static RANGES: OnceLock<Vec<IpRange>> = OnceLock::new();
+    RANGES.get_or_init(|| {
+        parse_entries(CLOUDFLARE_V4).expect("embedded Cloudflare IPv4 ranges must be valid")
+    })
+}
+
+fn cloudflare_v4_total_ips() -> u128 {
+    cloudflare_v4_ranges().iter().map(|range| range.count()).sum()
+}
 
 pub fn desktop_options() -> eframe::NativeOptions {
     eframe::NativeOptions {
@@ -492,9 +504,51 @@ impl Preset {
     }
 }
 
+/// Where the IPs to scan come from.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TargetSource {
+    Cloudflare,
+    Country,
+    Custom,
+}
+
+impl TargetSource {
+    const ALL: [TargetSource; 3] = [
+        TargetSource::Cloudflare,
+        TargetSource::Country,
+        TargetSource::Custom,
+    ];
+
+    fn short_label(self) -> &'static str {
+        match self {
+            TargetSource::Cloudflare => "Cloudflare",
+            TargetSource::Country => "Country",
+            TargetSource::Custom => "Custom list",
+        }
+    }
+
+    fn hint(self) -> &'static str {
+        match self {
+            TargetSource::Cloudflare => "Scan Cloudflare's official IPv4 ranges",
+            TargetSource::Country => "Scan the bundled IP ranges of a country (offline)",
+            TargetSource::Custom => "Type, paste or load your own IPs / CIDRs",
+        }
+    }
+}
+
+fn country_matches(country: &countries::Country, filter: &str) -> bool {
+    if filter.is_empty() {
+        return true;
+    }
+    country.name.to_lowercase().contains(filter) || country.code.to_lowercase().contains(filter)
+}
+
 /// Snapshot of the UI settings handed over to the scan worker thread.
 struct ScanRequest {
+    source: TargetSource,
     inputs: String,
+    country_code: Option<String>,
+    include_ipv6: bool,
     sni: String,
     host: String,
     path: String,
@@ -529,7 +583,11 @@ enum Notice {
 
 struct ScannerApp {
     // --- settings ---
+    target_source: TargetSource,
     inputs: String,
+    country_index: Option<usize>,
+    country_search: String,
+    include_ipv6: bool,
     preset: Preset,
     sni: String,
     host: String,
@@ -570,7 +628,11 @@ impl ScannerApp {
     fn new() -> Self {
         let (sni, path, expect, require_expect) = Preset::Cloudflare.defaults();
         Self {
-            inputs: CLOUDFLARE_V4.to_string(),
+            target_source: TargetSource::Cloudflare,
+            inputs: String::new(),
+            country_index: None,
+            country_search: String::new(),
+            include_ipv6: false,
             preset: Preset::Cloudflare,
             sni: sni.to_string(),
             host: String::new(),
@@ -630,12 +692,48 @@ impl ScannerApp {
         self.message = None;
     }
 
+    fn source_summary(&self) -> String {
+        match self.target_source {
+            TargetSource::Cloudflare => "Cloudflare ranges".to_string(),
+            TargetSource::Country => match self
+                .country_index
+                .and_then(|index| countries::all().get(index))
+            {
+                Some(country) => {
+                    if self.include_ipv6 {
+                        format!("{} IPv4 + IPv6 ranges", country.label())
+                    } else {
+                        format!("{} IPv4 ranges", country.label())
+                    }
+                }
+                None => "Pick a country".to_string(),
+            },
+            TargetSource::Custom => "Custom list".to_string(),
+        }
+    }
+
     fn start_scan(&mut self, ctx: &egui::Context) {
         if self.scanning {
             return;
         }
+        if self.target_source == TargetSource::Country && self.country_index.is_none() {
+            self.message = Some(Notice::Error(
+                "Pick a country first (or switch the IP source in TARGETS).".to_string(),
+            ));
+            return;
+        }
+        let country_code = if self.target_source == TargetSource::Country {
+            self.country_index
+                .and_then(|index| countries::all().get(index))
+                .map(|country| country.code.to_string())
+        } else {
+            None
+        };
         let req = ScanRequest {
+            source: self.target_source,
             inputs: self.inputs.clone(),
+            country_code,
+            include_ipv6: self.include_ipv6,
             sni: self.sni.clone(),
             host: self.host.clone(),
             path: self.path.clone(),
@@ -874,76 +972,236 @@ impl ScannerApp {
         ui.add_space(2.0);
 
         card(ui, |ui| {
-            section(ui, "TARGETS", "IPs and CIDR ranges");
-            ui.add(
-                egui::TextEdit::multiline(&mut self.inputs)
-                    .desired_rows(4)
-                    .desired_width(f32::INFINITY)
-                    .font(egui::TextStyle::Monospace)
-                    .hint_text("104.16.0.0/24\n1.1.1.1, 8.8.8.8"),
-            );
+            section(ui, "TARGETS", "IP source and ranges");
+
+            ui.columns(3, |columns| {
+                for (index, source) in TargetSource::ALL.iter().enumerate() {
+                    let selected = self.target_source == *source;
+                    let response = columns[index].add_sized(
+                        [columns[index].available_width(), 30.0],
+                        pill(selected, source.short_label()),
+                    );
+                    if response.clicked() && !selected {
+                        self.target_source = *source;
+                        self.message = None;
+                    }
+                    response.on_hover_text(source.hint());
+                }
+            });
+
             ui.add_space(8.0);
-            ui.horizontal_wrapped(|ui| {
-                if ui
-                    .add(egui::Button::new(rich(
-                        "Cloudflare ranges",
-                        12.0,
+
+            match self.target_source {
+                TargetSource::Cloudflare => {
+                    ui.label(rich(
+                        format!(
+                            "Cloudflare's official IPv4 ranges — {} CIDRs, {} addresses.",
+                            cloudflare_v4_ranges().len(),
+                            commas(cloudflare_v4_total_ips())
+                        ),
+                        11.5,
                         egui::FontFamily::Proportional,
                         TEXT,
-                    )))
-                    .on_hover_text("Fill the box with Cloudflare's official IPv4 ranges")
-                    .clicked()
-                {
-                    self.inputs = CLOUDFLARE_V4.to_string();
-                    self.message = None;
+                    ));
+                    ui.add_space(4.0);
+                    ui.label(rich(
+                        "Default source: random 1000 IPs on port 443 with the Cloudflare HTTPS probe.",
+                        10.5,
+                        egui::FontFamily::Proportional,
+                        tint(MUTED, 190),
+                    ));
                 }
-                #[cfg(not(target_os = "android"))]
-                {
-                    if ui
-                        .add(egui::Button::new(rich(
-                            "Load file...",
-                            12.0,
-                            egui::FontFamily::Proportional,
-                            TEXT,
-                        )))
-                        .on_hover_text("Load IPs / CIDRs from a text file")
-                        .clicked()
+                TargetSource::Country => {
+                    let search_response = ui
+                        .add(
+                            egui::TextEdit::singleline(&mut self.country_search)
+                                .desired_width(f32::INFINITY)
+                                .hint_text("Search country or code (e.g. Iran, IR, DE)"),
+                        )
+                        .on_hover_text("Filter the country list by name or ISO code");
+                    ui.add_space(6.0);
+
+                    let selected_country = self
+                        .country_index
+                        .and_then(|index| countries::all().get(index));
+                    let selected_text = selected_country
+                        .map(|country| country.label())
+                        .unwrap_or_else(|| "Select a country...".to_string());
+                    let filter = self.country_search.trim().to_lowercase();
+                    let mut select_index: Option<usize> = None;
+
+                    egui::ComboBox::from_id_salt("country_select")
+                        .selected_text(selected_text)
+                        .width(ui.available_width())
+                        .show_ui(ui, |ui| {
+                            ui.set_min_width(260.0);
+                            let mut shown = 0usize;
+                            egui::ScrollArea::vertical()
+                                .max_height(260.0)
+                                .show(ui, |ui| {
+                                    for (index, country) in countries::all().iter().enumerate() {
+                                        if !country_matches(country, &filter) {
+                                            continue;
+                                        }
+                                        shown += 1;
+                                        let selected = self.country_index == Some(index);
+                                        if ui
+                                            .selectable_label(selected, country.label())
+                                            .clicked()
+                                        {
+                                            select_index = Some(index);
+                                            ui.memory_mut(|mem| mem.close_popup());
+                                        }
+                                    }
+                                });
+                            if shown == 0 {
+                                ui.label(rich(
+                                    "No matching country",
+                                    11.5,
+                                    egui::FontFamily::Proportional,
+                                    MUTED,
+                                ));
+                            }
+                        });
+
+                    if search_response.lost_focus()
+                        && ui.input(|input| input.key_pressed(egui::Key::Enter))
                     {
-                        if let Some(path) = rfd::FileDialog::new()
-                            .add_filter("Text / list", &["txt", "list", "csv", "conf"])
-                            .add_filter("All files", &["*"])
-                            .pick_file()
+                        let matches: Vec<usize> = countries::all()
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, country)| country_matches(country, &filter))
+                            .map(|(index, _)| index)
+                            .collect();
+                        if matches.len() == 1 {
+                            select_index = Some(matches[0]);
+                        }
+                    }
+                    if let Some(index) = select_index {
+                        self.country_index = Some(index);
+                        self.country_search.clear();
+                        self.message = None;
+                    }
+
+                    ui.add_space(7.0);
+                    if let Some(country) = self
+                        .country_index
+                        .and_then(|index| countries::all().get(index))
+                    {
+                        ui.add(
+                            egui::Label::new(rich(
+                                format!(
+                                    "{} IPv4 + {} IPv6 prefixes · snapshot {}",
+                                    commas(country.v4_prefixes as u128),
+                                    commas(country.v6_prefixes as u128),
+                                    countries::snapshot()
+                                ),
+                                10.5,
+                                egui::FontFamily::Proportional,
+                                tint(TEXT, 205),
+                            ))
+                            .wrap(),
+                        );
+                        ui.add_space(3.0);
+                        ui.label(rich(
+                            "RIR-delegated ranges embedded offline — no download needed.",
+                            10.0,
+                            egui::FontFamily::Proportional,
+                            tint(MUTED, 190),
+                        ));
+                    } else {
+                        ui.add(
+                            egui::Label::new(rich(
+                                format!(
+                                    "Pick one of {} countries / territories. Its IPv4 + IPv6 ranges are bundled offline (RIR delegation data, snapshot {}).",
+                                    countries::all().len(),
+                                    countries::snapshot()
+                                ),
+                                10.5,
+                                egui::FontFamily::Proportional,
+                                MUTED,
+                            ))
+                            .wrap(),
+                        );
+                    }
+                    ui.add_space(6.0);
+                    ui.checkbox(&mut self.include_ipv6, "Include IPv6 ranges")
+                        .on_hover_text(
+                            "Country scans use IPv4 prefixes by default. IPv6 prefixes are included too when this is checked.",
+                        );
+                }
+                TargetSource::Custom => {
+                    ui.add(
+                        egui::TextEdit::multiline(&mut self.inputs)
+                            .desired_rows(4)
+                            .desired_width(f32::INFINITY)
+                            .font(egui::TextStyle::Monospace)
+                            .hint_text("104.16.0.0/24\n1.1.1.1, 8.8.8.8"),
+                    );
+                    ui.add_space(8.0);
+                    ui.horizontal_wrapped(|ui| {
+                        if ui
+                            .add(egui::Button::new(rich(
+                                "Fill Cloudflare ranges",
+                                12.0,
+                                egui::FontFamily::Proportional,
+                                TEXT,
+                            )))
+                            .on_hover_text("Fill the box with Cloudflare's official IPv4 ranges")
+                            .clicked()
                         {
-                            match std::fs::read(&path) {
-                                Ok(bytes) => {
-                                    self.inputs = String::from_utf8_lossy(&bytes)
-                                        .trim_start_matches('\u{feff}')
-                                        .to_string();
-                                    self.message = None;
-                                }
-                                Err(err) => {
-                                    self.message = Some(Notice::Error(format!(
-                                        "Cannot read {}: {}",
-                                        path.display(),
-                                        err
-                                    )));
+                            self.inputs = CLOUDFLARE_V4.to_string();
+                            self.message = None;
+                        }
+                        #[cfg(not(target_os = "android"))]
+                        {
+                            if ui
+                                .add(egui::Button::new(rich(
+                                    "Load file...",
+                                    12.0,
+                                    egui::FontFamily::Proportional,
+                                    TEXT,
+                                )))
+                                .on_hover_text("Load IPs / CIDRs from a text file")
+                                .clicked()
+                            {
+                                if let Some(path) = rfd::FileDialog::new()
+                                    .add_filter("Text / list", &["txt", "list", "csv", "conf"])
+                                    .add_filter("All files", &["*"])
+                                    .pick_file()
+                                {
+                                    match std::fs::read(&path) {
+                                        Ok(bytes) => {
+                                            self.inputs = String::from_utf8_lossy(&bytes)
+                                                .trim_start_matches('\u{feff}')
+                                                .to_string();
+                                            self.message = None;
+                                        }
+                                        Err(err) => {
+                                            self.message = Some(Notice::Error(format!(
+                                                "Cannot read {}: {}",
+                                                path.display(),
+                                                err
+                                            )));
+                                        }
+                                    }
                                 }
                             }
                         }
-                    }
+                        if ui
+                            .add(egui::Button::new(rich(
+                                "Clear",
+                                12.0,
+                                egui::FontFamily::Proportional,
+                                MUTED,
+                            )))
+                            .clicked()
+                        {
+                            self.inputs.clear();
+                        }
+                    });
                 }
-                if ui
-                    .add(egui::Button::new(rich(
-                        "Clear",
-                        12.0,
-                        egui::FontFamily::Proportional,
-                        MUTED,
-                    )))
-                    .clicked()
-                {
-                    self.inputs.clear();
-                }
-            });
+            }
         });
 
         ui.add_space(10.0);
@@ -1406,12 +1664,14 @@ impl ScannerApp {
         ui.add_space(12.0);
 
         if self.ok_results.is_empty() {
+            let source_summary = self.source_summary();
             empty_state(
                 ui,
                 self.scanning,
                 self.finished_once,
                 self.cancelled,
                 compact,
+                &source_summary,
             );
             return;
         }
@@ -1756,7 +2016,14 @@ fn stat_card(ui: &mut egui::Ui, width: f32, label: &str, value: &str, color: egu
     );
 }
 
-fn empty_state(ui: &mut egui::Ui, scanning: bool, finished: bool, cancelled: bool, compact: bool) {
+fn empty_state(
+    ui: &mut egui::Ui,
+    scanning: bool,
+    finished: bool,
+    cancelled: bool,
+    compact: bool,
+    source_summary: &str,
+) {
     let height = if compact {
         ui.available_height().max(240.0)
     } else {
@@ -1815,9 +2082,12 @@ fn empty_state(ui: &mut egui::Ui, scanning: bool, finished: bool, cancelled: boo
                 ui.add(
                     egui::Label::new(rich(
                         if compact {
-                            "Cloudflare · random 1000 · port 443 · HTTPS"
+                            format!("{} · random 1000 · port 443 · HTTPS", source_summary)
                         } else {
-                            "Cloudflare ranges · random 1000 IPs · port 443 · HTTPS probe"
+                            format!(
+                                "{} · random 1000 IPs · port 443 · HTTPS probe",
+                                source_summary
+                            )
                         },
                         11.0,
                         egui::FontFamily::Proportional,
@@ -1955,9 +2225,30 @@ async fn scan_worker(
     cancel: Arc<AtomicBool>,
     ctx: egui::Context,
 ) {
-    let ranges = match parse_entries(&req.inputs) {
-        Ok(r) => r,
-        Err(err) => return worker_fail(&tx, &ctx, format!("{:#}", err)),
+    let (ranges, source_label) = match req.source {
+        TargetSource::Cloudflare => (
+            cloudflare_v4_ranges().to_vec(),
+            "Cloudflare ranges".to_string(),
+        ),
+        TargetSource::Country => {
+            let country = match countries::lookup(req.country_code.as_deref().unwrap_or("")) {
+                Ok(country) => country,
+                Err(err) => return worker_fail(&tx, &ctx, format!("{:#}", err)),
+            };
+            let label = if req.include_ipv6 {
+                format!("{} (IPv4 + IPv6)", country.label())
+            } else {
+                format!("{} (IPv4)", country.label())
+            };
+            match country.ranges_for(req.include_ipv6) {
+                Ok(ranges) => (ranges, label),
+                Err(err) => return worker_fail(&tx, &ctx, format!("{:#}", err)),
+            }
+        }
+        TargetSource::Custom => match parse_entries(&req.inputs) {
+            Ok(ranges) => (ranges, "Custom list".to_string()),
+            Err(err) => return worker_fail(&tx, &ctx, format!("{:#}", err)),
+        },
     };
     let ports = match parse_ports(&req.ports) {
         Ok(p) => p,
@@ -2019,7 +2310,8 @@ async fn scan_worker(
     let ip_count = selection.ips.len();
     let total_targets = (ip_count as u64).saturating_mul(ports.len() as u64);
     let detail = format!(
-        "{} entries -> {} IPs available  |  {} IPs ({}) x {} port(s) [{}]  |  {} / {}  |  timeout {} ms  |  concurrency {}",
+        "source: {}  |  {} entries -> {} IPs available  |  {} IPs ({}) x {} port(s) [{}]  |  {} / {}  |  timeout {} ms  |  concurrency {}",
+        source_label,
         commas(ranges.len() as u128),
         commas(selection.total_ips),
         commas(ip_count as u128),

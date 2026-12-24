@@ -1,0 +1,11 @@
+# Country: São Tomé & Príncipe (ST)
+# Source: ipverse/country-ip-blocks (CC0-1.0) — RIR delegation, aggregated
+# Snapshot: 2026-12-24
+# IPv4: 5 prefixes
+102.201.20.0/22
+102.202.92.0/22
+102.206.44.0/22
+154.72.12.0/22
+197.159.160.0/19
+# IPv6: 1 prefixes
+2c0f:fa88::/32

@@ -1,0 +1,8 @@
+# Country: St. Pierre & Miquelon (PM)
+# Source: ipverse/country-ip-blocks (CC0-1.0) — RIR delegation, aggregated
+# Snapshot: 2026-12-24
+# IPv4: 2 prefixes
+70.36.0.0/20
+142.202.130.0/23
+# IPv6: 1 prefixes
+2604:ca40::/32

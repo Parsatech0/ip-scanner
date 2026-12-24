@@ -1,0 +1,13 @@
+# Country: Comoros (KM)
+# Source: ipverse/country-ip-blocks (CC0-1.0) — RIR delegation, aggregated
+# Snapshot: 2026-12-24
+# IPv4: 6 prefixes
+102.202.32.0/22
+102.204.47.0/24
+102.207.176.0/22
+102.223.120.0/22
+164.160.136.0/22
+197.255.224.0/20
+# IPv6: 2 prefixes
+2c0f:f2c8::/32
+2c0f:f560::/32

@@ -1,0 +1,14 @@
+# Country: Nauru (NR)
+# Source: ipverse/country-ip-blocks (CC0-1.0) — RIR delegation, aggregated
+# Snapshot: 2026-12-24
+# IPv4: 7 prefixes
+43.230.6.0/24
+103.20.124.0/24
+103.36.150.0/23
+103.49.173.0/24
+103.49.174.0/23
+203.98.224.0/19
+203.190.216.0/24
+# IPv6: 2 prefixes
+2403:ae80::/32
+2403:f600::/32

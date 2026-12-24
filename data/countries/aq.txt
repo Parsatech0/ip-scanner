@@ -1,0 +1,9 @@
+# Country: Antarctica (AQ)
+# Source: ipverse/country-ip-blocks (CC0-1.0) — RIR delegation, aggregated
+# Snapshot: 2026-12-24
+# IPv4: 3 prefixes
+23.154.160.0/24
+131.143.220.0/23
+209.127.204.0/24
+# IPv6: 1 prefixes
+2604:17c0::/32

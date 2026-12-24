@@ -1,6 +1,6 @@
 [package]
 name = "ip-scanner-gui"
-version = "1.1.0"
+version = "1.2.0"
 edition = "2021"
 description = "Graphical app for ip-scanner: clean / white IP finder (desktop + Android)"
 license = "MIT"

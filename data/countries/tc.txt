@@ -1,0 +1,13 @@
+# Country: Turks & Caicos Islands (TC)
+# Source: ipverse/country-ip-blocks (CC0-1.0) — RIR delegation, aggregated
+# Snapshot: 2026-12-24
+# IPv4: 7 prefixes
+65.255.48.0/20
+142.54.204.0/22
+192.203.37.0/24
+199.103.28.0/22
+199.182.192.0/22
+204.13.104.0/22
+204.110.56.0/21
+# IPv6: 1 prefixes
+2602:ff48::/36

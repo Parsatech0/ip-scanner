@@ -1,0 +1,8 @@
+# Country: British Indian Ocean Territory (IO)
+# Source: ipverse/country-ip-blocks (CC0-1.0) — RIR delegation, aggregated
+# Snapshot: 2026-12-24
+# IPv4: 2 prefixes
+202.44.112.0/22
+203.83.48.0/21
+# IPv6: 1 prefixes
+2401:a440::/32

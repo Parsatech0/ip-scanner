@@ -32,6 +32,7 @@ IP Scanner یک ابزار چندسکویی نوشته‌شده با Rust برا
 | **اتصال مستقیم به IP** | بدون هیچ lookup دی‌ان‌اس؛ SNI و `Host` دستی تنظیم می‌شوند، پس DNS Poisoning روی نتیجه اثری ندارد |
 | **سه عمق تست** | `tcp` (فقط پاسخ‌دهی)، `tls` (دست‌دادن TLS با SNI و بررسی گواهی) یا `http` (درخواست کامل HTTPS و بررسی پاسخ) |
 | **قوانین موفقیت دلخواه** | پریست‌های Cloudflare و Google، یا هر دامنه‌ای با SNI، `Host`، مسیر و متن مورد انتظار خودت |
+| **منبع آی‌پی کشوری** | هر کدام از ۲۳۸ کشور / منطقه را در اپ یا با `--country IR` انتخاب کن؛ رنج‌های واگذارشده‌ی RIR به‌صورت آفلاین داخل برنامه ذخیره شده‌اند — پیش‌فرض IPv4 و در صورت انتخاب IPv6 — و نیازی به دانلود نیست |
 | **واقعیت شبکه‌ی تو** | هر نتیجه از روی اتصال خودت اندازه‌گیری می‌شود؛ پس اپراتور، منطقه و موج فعلی فیلترینگ را منعکس می‌کند |
 | **اپ گرافیکی بومی** | رابط تیره‌ی کارتی با پیشرفت زنده، کارت‌های آماری، تفکیک خطاها، تأخیر رنگی و خروجی تک‌کلیکی — روی ویندوز، لینوکس و مک |
 | **اپ اندروید** | همان رابط به‌صورت APK بومی با چیدمان تک‌ستونی جمع‌وجور، کپی به کلیپ‌بورد و خروجی فایل |
@@ -51,7 +52,7 @@ IP Scanner یک ابزار چندسکویی نوشته‌شده با Rust برا
 
 ```mermaid
 flowchart LR
-    A["هدف‌ها: IP / CIDR / فایل"] --> B["انتخاب IP: تصادفی یا ترتیبی"]
+    A["هدف‌ها: Cloudflare / کشور / IP / CIDR / فایل"] --> B["انتخاب IP: تصادفی یا ترتیبی"]
     B --> C["اتصال TCP به ip:port"]
     C --> D["دست‌دادن TLS با SNI + بررسی گواهی"]
     D --> E["درخواست HTTPS GET با Host و مسیر مشخص"]
@@ -68,6 +69,13 @@ flowchart LR
 
 ## امکانات اصلی
 
+### منابع آی‌پی
+
+- **Cloudflare** — رنج‌های رسمی IPv4 داخل برنامه (پیش‌فرض؛ همان رفتار نسخه‌های قبلی).
+- **Country (کشور)** — در GUI از بخش **TARGETS → Country** انتخاب کن یا در CLI از `--country IR`، `--country ir,de` یا `--country "South Korea"` استفاده کن. اسکن کشوری به‌طور پیش‌فرض از پیشوندهای **IPv4** آن کشور استفاده می‌کند؛ برای اضافه شدن IPv6 تیک **Include IPv6 ranges** را در اپ بزن یا در CLI سوییچ `--include-ipv6` را بده. پیشوندهایی که پنج RIR منطقه‌ای به هر کشور واگذار کرده‌اند داخل باینری جاسازی شده‌اند (۲۳۸ کشور / منطقه، اسنپ‌شات 2026-12-24، از [ipverse/country-ip-blocks](https://github.com/ipverse/country-ip-blocks) با مجوز CC0-1.0)؛ پس روی ویندوز، لینوکس، مک، اندروید و CLI کاملاً آفلاین کار می‌کند.
+- **لیست دلخواه (Custom list)** — هر IP / CIDR را paste یا بارگذاری کن (دکمه‌های **Fill Cloudflare ranges** و **Load file…** در اپ موجودند). در CLI می‌شود رنج‌های کشوری را با `--cidr` و `--file` ترکیب کرد.
+- دستور `ip-scanner --list-countries` همه‌ی کشورهای پشتیبانی‌شده را همراه با تعداد پیشوندهای IPv4 / IPv6 چاپ می‌کند.
+
 ### موتور تست
 
 - اتصال مستقیم به هر IP؛ بدون هیچ lookup دی‌ان‌اس در طول اسکن.
@@ -82,7 +90,7 @@ flowchart LR
 ### اپلیکیشن دسکتاپ
 
 - یک رابط مشترک با Rust و `egui` / `eframe` (بدون WebView، بدون Electron و بدون رانتایم اضافه) برای ویندوز، لینوکس و مک.
-- کادر ورودی IP / CIDR (با کاما، فاصله یا خط جدید، کامنت با `#`) به‌همراه دکمه‌های **Cloudflare ranges** و **Load file…**.
+- **انتخابگر منبع آی‌پی** با سه حالت: **Cloudflare** (رنج‌های رسمی داخلی)، **Country** (لیست قابل جست‌وجوی ۲۳۸ کشور / منطقه با رنج‌های IPv4 / IPv6 آفلاین و تیک **Include IPv6 ranges**) و **Custom list** (کادر ورودی IP / CIDR به‌همراه دکمه‌های **Fill Cloudflare ranges** و **Load file…**).
 - انتخابگرهای قرصی (Segmented) برای پریست و حالت، و فیلدهای SNI، Host، Path و متن مورد انتظار.
 - گزینه‌های پورت‌ها، concurrency (۱ تا ۲۵۶)، timeout، نمونه‌گیری تصادفی و محدودیت تعداد IP.
 - نوار پیشرفت زنده، کارت‌های آماری **Working / Failed / Speed / Elapsed** و تفکیک خطاها بر اساس مرحله.
@@ -97,6 +105,7 @@ flowchart LR
 - همیشه از چیدمان جمع‌وجور تک‌ستونی استفاده می‌کند و از نوارهای سیستمی فاصله می‌گیرد.
 - **Copy all** از طریق JNI نتیجه را در کلیپ‌بورد سیستم اندروید می‌گذارد.
 - **Save TXT** / **Save JSON** نتایج را در پوشه‌ی ذخیره‌سازی اپ (`Android/data/com.parsatech0.ipscanner/files/`) می‌نویسند؛ پس به مجوز حافظه نیازی نیست.
+- **منبع آی‌پی کشوری** روی اندروید هم آفلاین کار می‌کند — رنج‌های IPv4 + IPv6 همراه داخل خود APK کامپایل شده‌اند و نیازی به دانلود نیست (پیش‌فرض IPv4).
 - برای دو معماری `arm64-v8a` (گوشی‌های مدرن) و `armeabi-v7a` (دستگاه‌های قدیمی‌تر) ساخته می‌شود؛ APK یونیورسال هر دو را دارد.
 
 ### نصب‌کننده (ویندوز)
@@ -107,44 +116,44 @@ flowchart LR
 - حذف کامل پوشه‌ی برنامه، میانبرها و ورودی رجیستری.
 - سوییچ‌های خط فرمان: `--silent`، `--dir <path>`، `--no-shortcuts`، `--no-registry`، `--no-launch`، `--uninstall`.
 
-## دانلود نسخه‌ی 1.1.0
+## دانلود نسخه‌ی 1.2.0
 
-فایل مورد نیازت را از [GitHub Releases](https://github.com/Parsatech0/ip-scanner/releases/latest) دانلود کن. ورک‌فلو نسخه‌ی `v1.1.0` همه‌ی پلتفرم‌ها را روی رانرهای تمیز GitHub Actions دوباره می‌سازد و پکیج‌ها را به‌همراه `SHA256SUMS.txt` منتشر می‌کند.
+فایل مورد نیازت را از [GitHub Releases](https://github.com/Parsatech0/ip-scanner/releases/latest) دانلود کن. ورک‌فلو نسخه‌ی `v1.2.0` همه‌ی پلتفرم‌ها را روی رانرهای تمیز GitHub Actions دوباره می‌سازد و پکیج‌ها را به‌همراه `SHA256SUMS.txt` منتشر می‌کند.
 
 ### ویندوز
 
 | بسته | نام فایل در Release | توضیح |
 |---|---|---|
-| **نصب‌کننده** | `IPScanner-1.1.0-installer-windows-x64.exe` | پیشنهادی برای دسکتاپ؛ برنامه، میانبرها و ورودی حذف را نصب می‌کند |
-| زیپ GUI | `IPScanner-1.1.0-gui-windows-x64.zip` | پوشه‌ی همراه با `IP Scanner.exe` و مستندات |
-| بسته‌ی پرتابل | `IPScanner-1.1.0-portable-windows-x64.zip` | GUI + CLI + فایل‌های رنج Cloudflare در یک پوشه |
-| CLI | `IPScanner-1.1.0-cli-windows-x64.exe` | اسکنر خط فرمان مستقل |
+| **نصب‌کننده** | `IPScanner-1.2.0-installer-windows-x64.exe` | پیشنهادی برای دسکتاپ؛ برنامه، میانبرها و ورودی حذف را نصب می‌کند |
+| زیپ GUI | `IPScanner-1.2.0-gui-windows-x64.zip` | پوشه‌ی همراه با `IP Scanner.exe` و مستندات |
+| بسته‌ی پرتابل | `IPScanner-1.2.0-portable-windows-x64.zip` | GUI + CLI + فایل‌های رنج Cloudflare در یک پوشه |
+| CLI | `IPScanner-1.2.0-cli-windows-x64.exe` | اسکنر خط فرمان مستقل |
 
 ### لینوکس
 
 | بسته | نام فایل در Release | توضیح |
 |---|---|---|
-| CLI x64 | `IPScanner-1.1.0-cli-linux-x64` | بیلد glibc برای توزیع‌های مدرن x86_64 |
-| CLI arm64 | `IPScanner-1.1.0-cli-linux-arm64` | برای سرورهای ARM64، رزبری‌پای ۶۴بیتی و بردهای ARM64 |
-| CLI armv7 | `IPScanner-1.1.0-cli-linux-armv7` | برای بردهای ۳۲بیتی ARM |
-| GUI x64 | `IPScanner-1.1.0-gui-linux-x64.tar.gz` | پوشه‌ی پرتابل شامل `ip-scanner`، مستندات و `ranges/` |
+| CLI x64 | `IPScanner-1.2.0-cli-linux-x64` | بیلد glibc برای توزیع‌های مدرن x86_64 |
+| CLI arm64 | `IPScanner-1.2.0-cli-linux-arm64` | برای سرورهای ARM64، رزبری‌پای ۶۴بیتی و بردهای ARM64 |
+| CLI armv7 | `IPScanner-1.2.0-cli-linux-armv7` | برای بردهای ۳۲بیتی ARM |
+| GUI x64 | `IPScanner-1.2.0-gui-linux-x64.tar.gz` | پوشه‌ی پرتابل شامل `ip-scanner`، مستندات و `ranges/` |
 
 ### مک
 
 | بسته | نام فایل در Release | توضیح |
 |---|---|---|
-| CLI Intel | `IPScanner-1.1.0-cli-macos-intel` | برای مک‌های Intel (x86_64) |
-| CLI Apple Silicon | `IPScanner-1.1.0-cli-macos-apple-silicon` | برای مک‌های M1 / M2 / M3 / M4 (arm64) |
-| GUI Intel | `IPScanner-1.1.0-gui-macos-intel.zip` | زیپ شامل `IP Scanner.app` (امضای ad-hoc) |
-| GUI Apple Silicon | `IPScanner-1.1.0-gui-macos-apple-silicon.zip` | زیپ شامل `IP Scanner.app` (امضای ad-hoc) |
+| CLI Intel | `IPScanner-1.2.0-cli-macos-intel` | برای مک‌های Intel (x86_64) |
+| CLI Apple Silicon | `IPScanner-1.2.0-cli-macos-apple-silicon` | برای مک‌های M1 / M2 / M3 / M4 (arm64) |
+| GUI Intel | `IPScanner-1.2.0-gui-macos-intel.zip` | زیپ شامل `IP Scanner.app` (امضای ad-hoc) |
+| GUI Apple Silicon | `IPScanner-1.2.0-gui-macos-apple-silicon.zip` | زیپ شامل `IP Scanner.app` (امضای ad-hoc) |
 
 ### اندروید
 
 | بسته | نام فایل در Release | توضیح |
 |---|---|---|
-| **APK یونیورسال** | `IPScanner-1.1.0-android-universal.apk` | پیشنهادی — هر دو معماری ARM را دارد |
-| APK arm64-v8a | `IPScanner-1.1.0-android-arm64-v8a.apk` | دانلود سبک‌تر برای گوشی‌های ۶۴بیتی مدرن |
-| APK armeabi-v7a | `IPScanner-1.1.0-android-armeabi-v7a.apk` | برای دستگاه‌های ۳۲بیتی قدیمی‌تر اندروید |
+| **APK یونیورسال** | `IPScanner-1.2.0-android-universal.apk` | پیشنهادی — هر دو معماری ARM را دارد |
+| APK arm64-v8a | `IPScanner-1.2.0-android-arm64-v8a.apk` | دانلود سبک‌تر برای گوشی‌های ۶۴بیتی مدرن |
+| APK armeabi-v7a | `IPScanner-1.2.0-android-armeabi-v7a.apk` | برای دستگاه‌های ۳۲بیتی قدیمی‌تر اندروید |
 
 ### هش فایل‌ها (Checksums)
 
@@ -156,7 +165,7 @@ flowchart LR
 
 ```powershell
 # Windows PowerShell
-Get-FileHash .\IPScanner-1.1.0-installer-windows-x64.exe -Algorithm SHA256
+Get-FileHash .\IPScanner-1.2.0-installer-windows-x64.exe -Algorithm SHA256
 ```
 
 ```bash
@@ -174,12 +183,13 @@ sha256sum -c SHA256SUMS.txt --ignore-missing
 
 ### اپ دسکتاپ ویندوز (پیشنهادی)
 
-1. فایل `IPScanner-1.1.0-installer-windows-x64.exe` را اجرا کن، **Install** را بزن و **IP Scanner** را از Start Menu باز کن (یا مستقیم `IP Scanner.exe` را اجرا کن — نصب اجباری نیست).
-2. پریست **Cloudflare** را نگه دار یا **Google** / **Custom domain** را انتخاب کن.
-3. حالت تست را انتخاب کن: برای بررسی کامل **HTTP** را بگذار، یا روی شبکه‌ی فیلترشده / اینترنت ملی از **TLS** یا **TCP** استفاده کن.
-4. در صورت نیاز پورت‌ها، concurrency، timeout، نمونه‌گیری تصادفی و محدودیت تعداد IP را تنظیم کن.
-5. دکمه‌ی **Start scan** در هدر را بزن. آی‌پی‌های موفق همان لحظه در نتایج (سریع‌ترین اول) ظاهر می‌شوند.
-6. با **Copy all**، **Save TXT** یا **Save JSON** خروجی بگیر.
+1. فایل `IPScanner-1.2.0-installer-windows-x64.exe` را اجرا کن، **Install** را بزن و **IP Scanner** را از Start Menu باز کن (یا مستقیم `IP Scanner.exe` را اجرا کن — نصب اجباری نیست).
+2. در بخش **TARGETS** منبع آی‌پی را انتخاب کن: **Cloudflare**، **Country** (کشور را جست‌وجو و انتخاب کن؛ پیش‌فرض IPv4 است و برای اضافه شدن IPv6 تیک **Include IPv6 ranges** را بزن) یا **Custom list**.
+3. پریست **Cloudflare** را نگه دار یا **Google** / **Custom domain** را انتخاب کن.
+4. حالت تست را انتخاب کن: برای بررسی کامل **HTTP** را بگذار، یا روی شبکه‌ی فیلترشده / اینترنت ملی از **TLS** یا **TCP** استفاده کن.
+5. در صورت نیاز پورت‌ها، concurrency، timeout، نمونه‌گیری تصادفی و محدودیت تعداد IP را تنظیم کن.
+6. دکمه‌ی **Start scan** در هدر را بزن. آی‌پی‌های موفق همان لحظه در نتایج (سریع‌ترین اول) ظاهر می‌شوند.
+7. با **Copy all**، **Save TXT** یا **Save JSON** خروجی بگیر.
 
 ### اپ دسکتاپ لینوکس
 
@@ -192,8 +202,8 @@ sudo apt-get install -y libgl1 libegl1 libxkbcommon0 libx11-6 libwayland-client0
 # Fedora
 sudo dnf install -y mesa-libGL mesa-libEGL libxkbcommon libX11 wayland-libs-client glib2
 
-tar -xzf IPScanner-1.1.0-gui-linux-x64.tar.gz
-cd IPScanner-1.1.0-gui-linux-x64
+tar -xzf IPScanner-1.2.0-gui-linux-x64.tar.gz
+cd IPScanner-1.2.0-gui-linux-x64
 chmod +x ip-scanner
 ./ip-scanner
 ```
@@ -204,19 +214,19 @@ chmod +x ip-scanner
 
 ```bash
 # زیپ متناسب با مک خودت را انتخاب کن
-unzip IPScanner-1.1.0-gui-macos-apple-silicon.zip
-cd IPScanner-1.1.0-gui-macos-apple-silicon   # یا ...-gui-macos-intel
+unzip IPScanner-1.2.0-gui-macos-apple-silicon.zip
+cd IPScanner-1.2.0-gui-macos-apple-silicon   # یا ...-gui-macos-intel
 xattr -dr com.apple.quarantine "IP Scanner.app"
 open "IP Scanner.app"
 ```
 
-می‌توانی `IP Scanner.app` را به `/Applications` کپی کنی. اگر ترمینال را ترجیح می‌دهی، فایل‌های CLI بعد از `chmod +x` و حذف صفت quarantine (`xattr -d com.apple.quarantine IPScanner-1.1.0-cli-macos-apple-silicon`) مستقیم اجرا می‌شوند.
+می‌توانی `IP Scanner.app` را به `/Applications` کپی کنی. اگر ترمینال را ترجیح می‌دهی، فایل‌های CLI بعد از `chmod +x` و حذف صفت quarantine (`xattr -d com.apple.quarantine IPScanner-1.2.0-cli-macos-apple-silicon`) مستقیم اجرا می‌شوند.
 
 ### اپ اندروید
 
-1. فایل `IPScanner-1.1.0-android-universal.apk` (یا APK مخصوص معماری گوشی‌ات) را روی دستگاه دانلود کن.
+1. فایل `IPScanner-1.2.0-android-universal.apk` (یا APK مخصوص معماری گوشی‌ات) را روی دستگاه دانلود کن.
 2. با فایل‌منیجر بازش کن و در صورت درخواست، **Install unknown apps** را برای آن فایل‌منیجر یا مرورگر فعال کن.
-3. **IP Scanner** را از لیست اپ‌ها باز کن، پریست و حالت تست را انتخاب کن و **Start scan** را بزن.
+3. **IP Scanner** را از لیست اپ‌ها باز کن، منبع آی‌پی (**Cloudflare**، **Country** یا **Custom list**)، پریست و حالت تست را انتخاب کن و **Start scan** را بزن.
 4. با **Copy all** نتیجه را در کلیپ‌بورد بگیر، یا با **Save TXT** / **Save JSON** ذخیره کن و فایل‌ها را از `Android/data/com.parsatech0.ipscanner/files/` بردار (مثلاً با اپ Files یا `adb pull`).
 
 ### خط فرمان
@@ -224,26 +234,35 @@ open "IP Scanner.app"
 از نام فایل اجرایی مناسب پلتفرم خودت استفاده کن (در ویندوز `.exe` و در لینوکس/مک بدون پسوند):
 
 ```bash
-# ۱) آی‌پی‌های تمیز کلادفلر: نمونه‌گیری تصادفی از رنج‌های رسمی
-./IPScanner-1.1.0-cli-linux-x64 --file ranges/cloudflare-v4.txt --random --limit 1000 --output clean-ips.txt
+# ۱) آی‌پی‌های تمیز یک کشور: رنج‌های آفلاین همراه برنامه (ایران، ۱۰۰۰ نمونه‌ی تصادفی)
+./IPScanner-1.2.0-cli-linux-x64 --country IR --random --limit 1000 --output clean-ips.txt
 
-# ۲) اسکن کامل ترتیبی یک /24
-./IPScanner-1.1.0-cli-linux-x64 --cidr 104.16.0.0/24
+# ۲) چند کشور با کد یا نام
+./IPScanner-1.2.0-cli-linux-x64 --country ir,de --random --limit 500 --ports 443,2053
 
-# ۳) چند رنج و چند پورت هم‌زمان
-./IPScanner-1.1.0-cli-linux-x64 --cidr 104.16.0.0/24,172.64.0.0/24 --ports 443,2053,8443 --concurrency 96
+# ۳) نمایش لیست همه‌ی کشورهای همراه با تعداد پیشوندها
+./IPScanner-1.2.0-cli-linux-x64 --list-countries
 
-# ۴) دامنه‌ی خودت پشت کلادفلر
-./IPScanner-1.1.0-cli-linux-x64 --cidr 104.16.0.0/13 --random --limit 500 --preset generic --sni vpn.example.com
+# ۴) آی‌پی‌های تمیز کلادفلر: نمونه‌گیری تصادفی از رنج‌های رسمی
+./IPScanner-1.2.0-cli-linux-x64 --file ranges/cloudflare-v4.txt --random --limit 1000 --output clean-ips.txt
 
-# ۵) اینترنت ملی / فیلترینگ شدید: فقط بررسی پاسخ‌دهی
-./IPScanner-1.1.0-cli-linux-x64 --cidr 1.1.1.1,8.8.8.8 --mode tcp
+# ۵) اسکن کامل ترتیبی یک /24
+./IPScanner-1.2.0-cli-linux-x64 --cidr 104.16.0.0/24
 
-# ۶) خروجی کامل JSON برای پردازش بیشتر
-./IPScanner-1.1.0-cli-linux-x64 --file ranges/cloudflare-v4.txt --random --limit 2000 --output results.json
+# ۶) چند رنج و چند پورت هم‌زمان (رنج کشوری را می‌توان با --cidr / --file ترکیب کرد)
+./IPScanner-1.2.0-cli-linux-x64 --country IR --cidr 104.16.0.0/24 --ports 443,2053,8443 --concurrency 96
+
+# ۷) دامنه‌ی خودت پشت کلادفلر
+./IPScanner-1.2.0-cli-linux-x64 --country DE --random --limit 500 --preset generic --sni vpn.example.com
+
+# ۸) اینترنت ملی / فیلترینگ شدید: فقط بررسی پاسخ‌دهی
+./IPScanner-1.2.0-cli-linux-x64 --cidr 1.1.1.1,8.8.8.8 --mode tcp
+
+# ۹) خروجی کامل JSON برای پردازش بیشتر
+./IPScanner-1.2.0-cli-linux-x64 --file ranges/cloudflare-v4.txt --random --limit 2000 --output results.json
 ```
 
-در ویندوز به‌جای آن از `.\IPScanner-1.1.0-cli-windows-x64.exe` استفاده کن. در لینوکس/مک یک‌بار `chmod +x` روی فایل CLI بزن و در مک صفت quarantine را حذف کن.
+در ویندوز به‌جای آن از `.\IPScanner-1.2.0-cli-windows-x64.exe` استفاده کن. در لینوکس/مک یک‌بار `chmod +x` روی فایل CLI بزن و در مک صفت quarantine را حذف کن.
 
 > پوشه‌ی `ranges/` را کنار فایل اجرایی CLI نگه دار یا مسیر کامل بده.
 
@@ -264,6 +283,9 @@ Scan finished
 |---|---|---|
 | `--cidr <IP/CIDR>` | — | آی‌پی یا رنج؛ قابل تکرار و با کاما جدا می‌شود: `104.16.0.0/24,1.2.3.4` |
 | `-f, --file <FILE>` | — | فایل متنی با هر خط یک IP یا CIDR؛ کامنت با `#` و BOM مجاز است |
+| `--country <COUNTRY>` | — | اسکن رنج‌های IPv4 همراهِ یک یا چند کشور (کد ISO یا نام؛ قابل تکرار و با کاما جدا می‌شود): `IR`، `ir,de`، `"South Korea"`. با `--cidr` / `--file` ترکیب می‌شود |
+| `--include-ipv6` | خاموش | اضافه شدن پیشوندهای IPv6 برای `--country` (اسکن کشوری به‌طور پیش‌فرض فقط IPv4 است) |
+| `--list-countries` | — | چاپ همه‌ی کشورهای همراه با تعداد پیشوندهای IPv4 / IPv6 و خروج |
 | `--preset <cloudflare\|google\|generic>` | `cloudflare` | پریست probe |
 | `--sni <DOMAIN>` | از پریست | مقدار SNI در TLS و `Host` پیش‌فرض |
 | `--host <HOST>` | همان SNI | هدر `Host` در درخواست HTTP |
@@ -281,6 +303,23 @@ Scan finished
 | `--no-progress` | خاموش | حذف نوار پیشرفت (مناسب لاگ گرفتن یا اجرای خودکار) |
 
 > **نکته‌ی PowerShell 5:** آرگومان خالی مثل `--expect ""` ممکن است حذف شود؛ به‌جای آن از `--no-expect` استفاده کن.
+
+## منبع آی‌پی کشوری
+
+انتخاب کشور هیچ ارتباط شبکه‌ای ایجاد نمی‌کند و هیچ لیستی دانلود نمی‌شود:
+
+- **در اپ (دسکتاپ + اندروید):** در **TARGETS** منبع **Country** را بزن، با نام یا کد ISO جست‌وجو کن و کشور را از لیست انتخاب کن. اسکن کشوری به‌طور پیش‌فرض IPv4 است؛ برای اضافه شدن IPv6 تیک **Include IPv6 ranges** را بزن.
+- **در CLI:** از `--country IR`، `--country ir,de` یا نام کامل مثل `--country "South Korea"` استفاده کن (قابل تکرار یا جدا با کاما). برای اضافه شدن پیشوندهای IPv6 همان کشور `--include-ipv6` را هم بده؛ `--list-countries` همه‌ی کشورهای پشتیبانی‌شده و تعداد پیشوندهایشان را نشان می‌دهد.
+- **ترکیب منابع:** در CLI رنج‌های کشوری با مقادیر `--cidr` و ورودی‌های `--file` ادغام می‌شوند. در اپ انتخابگر منبع یک حالت را انتخاب می‌کند: **Cloudflare**، **Country** یا **Custom list**.
+- **چرا پیش‌فرض IPv4 است:** بلوک‌های واگذاری IPv6 نسبت به IPv4 به‌طور نجومی بزرگ‌ترند؛ اگر نمونه‌گیری تصادفی روی هر دو خانواده انجام شود تقریباً همه‌ی آی‌پی‌های انتخابی IPv6 می‌شوند. پیش‌فرض IPv4 باعث می‌شود اسکن کشوری قابل‌پیش‌بینی و روی شبکه‌های فیلترشده کاربردی بماند.
+
+**داده‌ها:** پیشوندهای همراه از [ipverse/country-ip-blocks](https://github.com/ipverse/country-ip-blocks) (مجوز CC0-1.0) گرفته شده‌اند که از فایل‌های واگذاری پنج RIR منطقه‌ای تجمیع می‌شود: ۲۳۸ کشور / منطقه، ۱۸۰٬۵۶۶ پیشوند IPv4 + ۷۰٬۱۳۹ پیشوند IPv6 (حدود ۳٫۸ مگابایت)، اسنپ‌شات **2026-12-24**، که از `data/countries/` از طریق `src/country_data.rs` در همه‌ی باینری‌ها کامپایل می‌شود. این لیست‌ها نشان می‌دهند بلوک‌ها رسماً به کجا **واگذار/ثبت** شده‌اند، نه موقعیت جغرافیایی دقیق کاربران — شبکه‌های CDN و anycast ممکن است در یک کشور ثبت شده باشند ولی از چند کشور سرویس بدهند (مثلاً رنج‌های کلادفلر در آمریکا ثبت شده‌اند). برای به‌روزرسانی داده‌های همراه:
+
+```bash
+python scripts/update-country-ranges.py
+```
+
+این اسکریپت آخرین نسخه‌ی upstream را دانلود می‌کند، `data/countries/` و `src/country_data.rs` را بازنویسی می‌کند و تاریخ اسنپ‌شات و فایل مجوز CC0 را ثبت می‌کند.
 
 ## سناریوی اینترنت ملی و «آی‌پی سفید»
 
@@ -363,7 +402,7 @@ APKهای امضاشده در `gui/target/release/apk/ip-scanner.apk` ساخته
 | [`build-android.yml`](.github/workflows/build-android.yml) | ورک‌فلوی قابل فراخوانی: ساخت و امضای APK یونیورسال، `arm64-v8a` و `armeabi-v7a` با Android SDK/NDK |
 | [`release.yml`](.github/workflows/release.yml) | با تگ‌های `v*` (یا اجرای دستی) فعال می‌شود: سه ورک‌فلوی بیلد را صدا می‌زند، همه‌ی خروجی‌ها را جمع می‌کند، `SHA256SUMS.txt` را می‌سازد و GitHub Release را منتشر می‌کند |
 
-push کردن تگی مثل `v1.1.0` ورک‌فلوی انتشار را شروع می‌کند. هر کدام از ورک‌فلوهای بیلد را می‌توان از تب Actions به‌صورت دستی هم اجرا کرد.
+push کردن تگی مثل `v1.2.0` ورک‌فلوی انتشار را شروع می‌کند. هر کدام از ورک‌فلوهای بیلد را می‌توان از تب Actions به‌صورت دستی هم اجرا کرد.
 
 سکرت‌های اختیاری امضای اندروید (در **Settings → Secrets and variables → Actions** مخزن):
 
@@ -379,7 +418,11 @@ src/                       اسکنر CLI و کتابخانه‌ی مشترک pr
   main.rs                  نقطه‌ی ورود CLI، پیشرفت، خلاصه و خروجی
   lib.rs                   خروجی‌های کتابخانه برای CLI و GUI
   input.rs                 پارس IP / CIDR / پورت و انتخاب IP
+  countries.rs             جست‌وجوی کشور، رنج‌های آفلاین و جدول --list-countries
+  country_data.rs          جدول تولیدشده از data/countries/*.txt (دستی ویرایش نشود)
   probe.rs                 موتور تست TCP / TLS / HTTP
+data/countries/            رنج‌های آفلاین IPv4 + IPv6 کشورها (ipverse، مجوز CC0-1.0)
+scripts/update-country-ranges.py  به‌روزرسانی data/countries/ و src/country_data.rs
 ranges/                    رنج‌های رسمی IPv4 و IPv6 کلادفلر
 gui/                       کتابخانه‌ی مشترک GUI + اپ دسکتاپ + نصب‌کننده + متادیتای اندروید
   src/app.rs               رابط مشترک egui (دسکتاپ و اندروید، چیدمان جمع‌وجور واکنش‌گرا)
@@ -405,8 +448,10 @@ IP Scanner فقط تست‌های استاندارد اتصال TCP، TLS و HTT
 - **آی‌پی‌های کلادفلر برای کلادفلر کار می‌کنند ولی برای سرویس من نه:** دامنه‌ی تو باید پشت کلادفلر باشد و SNI باید همان دامنه باشد — از `--preset generic --sni your-domain.example` (یا پریست Custom domain در GUI) استفاده کن.
 - **نتیجه با گذشت زمان عوض می‌شود:** طبیعی است. آی‌پی تمیز به اپراتور، منطقه و شرایط فعلی فیلترینگ بستگی دارد؛ هر چند وقت یک‌بار دوباره اسکن کن.
 - **اسکن کند است یا اتصال قطع می‌شود:** concurrency را کمتر کن (مثلاً ۱۶ تا ۳۲) و timeout را بیشتر. از اسکن ترتیبی رنج‌های عظیم روی خط ضعیف پرهیز کن.
-- **رنج‌های بزرگ رد می‌شوند:** رنج‌های بزرگ‌تر از سقف حافظه (بیش از ۱٬۰۰۰٬۰۰۰ آی‌پی) نیاز به `--random --limit N` دارند؛ رنج‌های IPv6 کلادفلر بسیار بزرگ‌اند و همیشه باید این‌طور نمونه‌گیری شوند.
+- **رنج‌های بزرگ رد می‌شوند:** رنج‌های بزرگ‌تر از سقف حافظه (بیش از ۱٬۰۰۰٬۰۰۰ آی‌پی) نیاز به `--random --limit N` دارند؛ رنج‌های IPv6 (کلادفلر یا کشورها با IPv6 فعال) بسیار بزرگ‌اند و همیشه باید این‌طور نمونه‌گیری شوند.
 - **PowerShell آرگومان `--expect ""` را حذف می‌کند:** از `--no-expect` استفاده کن.
+- **رنج‌های کشوری با جایی که IP به نظر می‌رسد نمی‌خواند:** لیست‌های همراه داده‌ی واگذاری/ثبت RIR هستند، نه موقعیت جغرافیایی دقیق. رنج‌های anycast و CDN ممکن است در یک کشور ثبت شده باشند ولی از کشور دیگری پاسخ بدهند؛ با `--list-countries` یا انتخابگر اپ نام و کد دقیق کشورها را ببین.
+- **جست‌وجوی کشور در اپ چیزی نشان نمی‌دهد:** عبارت جست‌وجو را پاک کن یا کد ISO را امتحان کن (`IR`، `DE`، `US`). چند نام مستعار مثل `USA`، `UK`، `UAE` و `Turkey` در CLI پذیرفته می‌شوند.
 - **GUI لینوکس اجرا نمی‌شود:** کتابخانه‌های runtime (`libgl1`، `libegl1`، `libxkbcommon0`، `libx11-6`، `libwayland-client0`) را نصب کن و مطمئن شو `chmod +x ip-scanner` را زده‌ای. اپ به سشن X11 یا Wayland با OpenGL نیاز دارد (رندر نرم‌افزاری Mesa هم کار می‌کند).
 - **دیالوگ ذخیره در لینوکس باز نمی‌شود:** `xdg-desktop-portal` و یک backend مثل `xdg-desktop-portal-gtk` را نصب کن؛ یا از `--output` در CLI استفاده کن.
 - **مک می‌گوید اپ خراب است یا باز نمی‌شود:** صفت quarantine را با `xattr -dr com.apple.quarantine "IP Scanner.app"` حذف کن، یا راست‌کلیک → **Open** بزن.

@@ -1,0 +1,12 @@
+# Country: Palau (PW)
+# Source: ipverse/country-ip-blocks (CC0-1.0) — RIR delegation, aggregated
+# Snapshot: 2026-12-24
+# IPv4: 4 prefixes
+103.30.248.0/22
+103.159.28.0/23
+103.251.132.0/23
+202.124.224.0/20
+# IPv6: 3 prefixes
+2001:67c:ec8::/48
+2401:6e0::/32
+2404:7800::/32

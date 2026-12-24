@@ -1,0 +1,9 @@
+# Country: Cook Islands (CK)
+# Source: ipverse/country-ip-blocks (CC0-1.0) — RIR delegation, aggregated
+# Snapshot: 2026-12-24
+# IPv4: 2 prefixes
+116.199.200.0/23
+202.65.32.0/19
+# IPv6: 2 prefixes
+2401:4d20::/32
+2407:5800::/32

@@ -1,0 +1,13 @@
+# Country: Tokelau (TK)
+# Source: ipverse/country-ip-blocks (CC0-1.0) — RIR delegation, aggregated
+# Snapshot: 2026-12-24
+# IPv4: 3 prefixes
+27.96.24.0/21
+194.0.38.0/23
+194.0.40.0/23
+# IPv6: 5 prefixes
+2001:678:50::/48
+2001:678:54::/48
+2001:678:58::/48
+2001:678:5c::/48
+2402:7200::/32

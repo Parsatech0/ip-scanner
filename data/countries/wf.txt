@@ -1,0 +1,9 @@
+# Country: Wallis & Futuna (WF)
+# Source: ipverse/country-ip-blocks (CC0-1.0) — RIR delegation, aggregated
+# Snapshot: 2026-12-24
+# IPv4: 3 prefixes
+27.125.192.0/22
+103.235.110.0/23
+117.20.32.0/21
+# IPv6: 1 prefixes
+2406:2540::/32

@@ -1,0 +1,12 @@
+# Country: Falkland Islands (FK)
+# Source: ipverse/country-ip-blocks (CC0-1.0) — RIR delegation, aggregated
+# Snapshot: 2026-12-24
+# IPv4: 7 prefixes
+80.73.208.0/20
+91.232.129.0/24
+91.232.198.0/24
+91.232.208.0/24
+91.232.235.0/24
+185.87.144.0/22
+185.244.12.0/22
+# IPv6: 0 prefixes

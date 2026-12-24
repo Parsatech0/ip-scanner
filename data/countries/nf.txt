@@ -1,0 +1,8 @@
+# Country: Norfolk Island (NF)
+# Source: ipverse/country-ip-blocks (CC0-1.0) — RIR delegation, aggregated
+# Snapshot: 2026-12-24
+# IPv4: 2 prefixes
+103.43.204.0/23
+203.142.221.0/24
+# IPv6: 1 prefixes
+2001:df0:20c::/48

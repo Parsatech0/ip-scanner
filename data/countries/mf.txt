@@ -1,0 +1,16 @@
+# Country: St. Martin (MF)
+# Source: ipverse/country-ip-blocks (CC0-1.0) — RIR delegation, aggregated
+# Snapshot: 2026-12-24
+# IPv4: 7 prefixes
+23.138.120.0/24
+148.64.60.0/23
+149.112.46.0/23
+158.222.40.0/23
+192.96.136.0/23
+192.139.192.0/24
+204.27.52.0/22
+# IPv6: 4 prefixes
+2602:fb4a::/40
+2602:fb4b::/40
+2602:ff07::/36
+2604:25e0::/32

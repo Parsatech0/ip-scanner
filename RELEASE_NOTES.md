@@ -1,4 +1,57 @@
-# IP Scanner — Release Notes
+# IP Scanner - Release Notes
+
+## v1.2.0
+
+**Choose which country your IPs come from.** Version 1.2.0 adds an offline **Country IP source** to the CLI, the desktop app (Windows, Linux, macOS) and the Android app, with a searchable country picker and `--country` support.
+
+### Highlights
+
+- **Country IP source on every platform**
+  - Bundled IPv4 + IPv6 prefixes for **238 countries / territories**, compiled directly into every binary — no download or network lookup when picking a country
+  - Data source: [ipverse/country-ip-blocks](https://github.com/ipverse/country-ip-blocks) (CC0-1.0), aggregated from the five Regional Internet Registry delegation files; snapshot **2026-12-24** (180,566 IPv4 + 70,139 IPv6 prefixes, ~3.8 MiB)
+  - Country scans use **IPv4 by default**; enable **Include IPv6 ranges** in the app or `--include-ipv6` in the CLI to add IPv6 prefixes too
+  - Ranges reflect official RIR delegation / registration data, not street-level geolocation
+- **CLI**
+  - `--country <COUNTRY>` — ISO code or English name, repeatable and comma-separated: `--country IR`, `--country ir,de`, `--country "South Korea"`; aliases such as `USA`, `UK`, `UAE` and `Turkey` are accepted
+  - `--include-ipv6` — add the country's IPv6 prefixes to the scan
+  - `--list-countries` — print all bundled countries with IPv4 / IPv6 prefix counts
+  - Country ranges are merged with any `--cidr` and `--file` inputs; the banner shows the selected countries and entries
+- **Desktop + Android app**
+  - New **TARGETS** source selector with three modes: **Cloudflare** (default official IPv4 ranges), **Country** and **Custom list**
+  - Searchable country picker (filter by name or ISO code) showing the country's IPv4 / IPv6 prefix counts, plus an **Include IPv6 ranges** checkbox
+  - The scan detail line shows which source was scanned; empty state reflects the selected source
+  - Android keeps the compact single-column layout and works fully offline for country scans
+- **Maintenance**
+  - `scripts/update-country-ranges.py` refreshes `data/countries/`, the CC0 license text and the generated `src/country_data.rs` table from the latest upstream dataset
+  - New `src/countries.rs` module (lookup by code/name/alias, range resolution, tests) shared by CLI and GUI
+  - Version bumped to `1.2.0` across manifests, lockfiles, installer, build script, workflows and docs
+
+### Release assets
+
+| Platform | Asset | Description |
+|---|---|---|
+| Windows | `IPScanner-1.2.0-installer-windows-x64.exe` | Recommended installer (per-user, shortcuts, uninstall entry) |
+| Windows | `IPScanner-1.2.0-gui-windows-x64.zip` | Portable desktop app with docs |
+| Windows | `IPScanner-1.2.0-portable-windows-x64.zip` | GUI + CLI + Cloudflare range files |
+| Windows | `IPScanner-1.2.0-cli-windows-x64.exe` | Command-line scanner |
+| Linux | `IPScanner-1.2.0-gui-linux-x64.tar.gz` | Portable desktop app with docs and ranges |
+| Linux | `IPScanner-1.2.0-cli-linux-x64` / `-cli-linux-arm64` / `-cli-linux-armv7` | Command-line scanner |
+| macOS | `IPScanner-1.2.0-gui-macos-intel.zip` / `-gui-macos-apple-silicon.zip` | `IP Scanner.app` bundle |
+| macOS | `IPScanner-1.2.0-cli-macos-intel` / `-cli-macos-apple-silicon` | Command-line scanner |
+| Android | `IPScanner-1.2.0-android-universal.apk` | Universal APK (`arm64-v8a` + `armeabi-v7a`) |
+| Android | `IPScanner-1.2.0-android-arm64-v8a.apk` / `-android-armeabi-v7a.apk` | Per-ABI APKs |
+| All | `SHA256SUMS.txt` | SHA-256 checksums for all assets |
+
+### Notes
+
+- Country ranges are RIR delegation / registration data. CDN and anycast networks may be registered in one country while answering from another (for example Cloudflare ranges are registered in the US).
+- Windows binaries are still not code-signed, so SmartScreen may ask you to confirm with **More info → Run anyway**.
+- macOS builds are ad-hoc signed, not notarized: right-click → **Open**, or run `xattr -dr com.apple.quarantine "IP Scanner.app"` on first launch.
+- Linux GUI needs OpenGL / X11 or Wayland runtime libraries (`libgl1`, `libegl1`, `libxkbcommon0`, `libx11-6`, `libwayland-client0`); `Save TXT` / `Save JSON` use the XDG Desktop Portal.
+- Android requires **Android 7.0+ (API 24+)** and allows installing unknown apps (sideloading).
+- If no Android keystore secrets are configured, CI signs APKs with an ephemeral key; uninstall older builds before installing a newer one.
+
+---
 
 ## v1.1.0
 

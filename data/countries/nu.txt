@@ -1,0 +1,9 @@
+# Country: Niue (NU)
+# Source: ipverse/country-ip-blocks (CC0-1.0) — RIR delegation, aggregated
+# Snapshot: 2026-12-24
+# IPv4: 2 prefixes
+49.156.48.0/22
+202.59.4.0/22
+# IPv6: 2 prefixes
+2001:df0:8c::/48
+2402:1220::/32
