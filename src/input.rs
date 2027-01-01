@@ -74,12 +74,18 @@ fn v6_mask(prefix: u8) -> u128 {
     }
 }
 
-/// Parse one entry: a single IPv4/IPv6 address or a CIDR block (e.g. `104.16.0.0/13`).
-pub fn parse_entry(raw: &str) -> Result<IpRange> {
-    let s = raw.trim();
-    if s.is_empty() {
-        bail!("empty entry");
+fn parse_port_number(raw: &str) -> Result<u16> {
+    let port: u16 = raw
+        .trim()
+        .parse()
+        .with_context(|| format!("invalid port '{}'", raw.trim()))?;
+    if port == 0 {
+        bail!("port 0 is not valid");
     }
+    Ok(port)
+}
+
+fn parse_cidr_or_ip(s: &str) -> Result<IpRange> {
     if s.contains('/') {
         let net: IpNet = s
             .parse()
@@ -104,13 +110,86 @@ pub fn parse_entry(raw: &str) -> Result<IpRange> {
     }
 }
 
+/// Parse one entry and an optional `:port` suffix. Accepts:
+/// `1.2.3.4`, `1.2.3.4:8443`, `1.2.3.0/24`, `1.2.3.0/24:8443`, `2001:db8::1`,
+/// `[2001:db8::1]:443` and `2001:db8::/126`. The port is returned separately so callers can
+/// use inline ports from saved result lists (`ip:port`).
+pub fn parse_entry_with_port(raw: &str) -> Result<(IpRange, Option<u16>)> {
+    let s = raw.trim();
+    if s.is_empty() {
+        bail!("empty entry");
+    }
+
+    // Bracketed IPv6 with optional :port, e.g. [2001:db8::1]:443
+    if let Some(rest) = s.strip_prefix('[') {
+        let (addr, after) = rest
+            .split_once(']')
+            .with_context(|| format!("invalid IPv6 entry '{}' (missing ']')", s))?;
+        let port = if after.is_empty() {
+            None
+        } else if let Some(raw_port) = after.strip_prefix(':') {
+            Some(parse_port_number(raw_port)?)
+        } else {
+            bail!("invalid entry '{}' (expected [IPv6]:port)", s);
+        };
+        let ip: Ipv6Addr = addr
+            .parse()
+            .with_context(|| format!("invalid IP address '{}'", addr))?;
+        return Ok((IpRange::from_v6(ip, 128), port));
+    }
+
+    // CIDR with optional :port, e.g. 104.16.0.0/24:8443 (never matches IPv6 CIDRs).
+    if s.contains('/') {
+        if let Some((cidr, raw_port)) = s.rsplit_once(':') {
+            if !cidr.contains(':') {
+                let port = parse_port_number(raw_port)?;
+                return Ok((parse_cidr_or_ip(cidr)?, Some(port)));
+            }
+        }
+        return Ok((parse_cidr_or_ip(s)?, None));
+    }
+
+    // Plain IPv4 with optional :port. Unbracketed IPv6 keeps all its colons.
+    if s.contains(':') && !s.contains("::") {
+        if let Some((host, raw_port)) = s.rsplit_once(':') {
+            if host.parse::<Ipv4Addr>().is_ok() {
+                let port = parse_port_number(raw_port)?;
+                return Ok((parse_cidr_or_ip(host)?, Some(port)));
+            }
+        }
+    }
+
+    Ok((parse_cidr_or_ip(s)?, None))
+}
+
+/// Parse one entry: a single IPv4/IPv6 address or a CIDR block (e.g. `104.16.0.0/13`).
+/// An optional `:port` suffix is accepted and ignored; use [`parse_entry_with_port`] to keep it.
+pub fn parse_entry(raw: &str) -> Result<IpRange> {
+    parse_entry_with_port(raw).map(|(range, _)| range)
+}
+
+fn push_unique_port(ports: &mut Vec<u16>, port: Option<u16>) {
+    if let Some(port) = port {
+        if !ports.contains(&port) {
+            ports.push(port);
+        }
+    }
+}
+
 /// Gather all `--cidr` values and all entries from the `--file` (one per line, `#` comments)
-/// without requiring the result to be non-empty.
-pub fn collect_explicit_ranges(cidrs: &[String], file: Option<&Path>) -> Result<Vec<IpRange>> {
+/// including any inline `:port` suffixes, without requiring the result to be non-empty.
+pub fn collect_explicit_ranges_with_ports(
+    cidrs: &[String],
+    file: Option<&Path>,
+) -> Result<(Vec<IpRange>, Vec<u16>)> {
     let mut ranges = Vec::new();
+    let mut ports = Vec::new();
 
     for cidr in cidrs {
-        ranges.push(parse_entry(cidr).with_context(|| format!("--cidr '{}'", cidr))?);
+        let (range, port) = parse_entry_with_port(cidr)
+            .with_context(|| format!("--cidr '{}'", cidr))?;
+        ranges.push(range);
+        push_unique_port(&mut ports, port);
     }
 
     if let Some(path) = file {
@@ -122,14 +201,20 @@ pub fn collect_explicit_ranges(cidrs: &[String], file: Option<&Path>) -> Result<
             if line.is_empty() {
                 continue;
             }
-            ranges.push(
-                parse_entry(line)
-                    .with_context(|| format!("{}:{}", path.display(), idx + 1))?,
-            );
+            let (range, port) = parse_entry_with_port(line)
+                .with_context(|| format!("{}:{}", path.display(), idx + 1))?;
+            ranges.push(range);
+            push_unique_port(&mut ports, port);
         }
     }
 
-    Ok(ranges)
+    Ok((ranges, ports))
+}
+
+/// Gather all `--cidr` values and all entries from the `--file` (one per line, `#` comments)
+/// without requiring the result to be non-empty. Inline `:port` suffixes are ignored.
+pub fn collect_explicit_ranges(cidrs: &[String], file: Option<&Path>) -> Result<Vec<IpRange>> {
+    collect_explicit_ranges_with_ports(cidrs, file).map(|(ranges, _)| ranges)
 }
 
 /// Gather all `--cidr` values and all entries from the `--file` (one per line, `#` comments).
@@ -143,12 +228,14 @@ pub fn collect_ranges(cidrs: &[String], file: Option<&Path>) -> Result<Vec<IpRan
     Ok(ranges)
 }
 
-/// Parse free-form text containing IPs / CIDRs: one or more per line, separated by
-/// whitespace, commas or semicolons. `#` starts a comment that runs to the end of the line.
-/// A leading UTF-8 BOM is ignored.
-pub fn parse_entries(text: &str) -> Result<Vec<IpRange>> {
+/// Parse free-form text containing IPs / CIDRs (with optional inline `:port` suffixes): one or
+/// more per line, separated by whitespace, commas or semicolons. `#` starts a comment that runs
+/// to the end of the line. A leading UTF-8 BOM is ignored. Returns the ranges plus the distinct
+/// inline ports that were found (empty when the list has no `:port` entries).
+pub fn parse_entries_with_ports(text: &str) -> Result<(Vec<IpRange>, Vec<u16>)> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut ranges = Vec::new();
+    let mut ports = Vec::new();
     for (idx, raw_line) in text.lines().enumerate() {
         let line = raw_line.split('#').next().unwrap_or("");
         for token in line.split(|c: char| c.is_whitespace() || c == ',' || c == ';') {
@@ -156,16 +243,21 @@ pub fn parse_entries(text: &str) -> Result<Vec<IpRange>> {
             if token.is_empty() {
                 continue;
             }
-            ranges.push(
-                parse_entry(token)
-                    .with_context(|| format!("line {}: '{}'", idx + 1, token))?,
-            );
+            let (range, port) = parse_entry_with_port(token)
+                .with_context(|| format!("line {}: '{}'", idx + 1, token))?;
+            ranges.push(range);
+            push_unique_port(&mut ports, port);
         }
     }
     if ranges.is_empty() {
         bail!("no IPs or CIDRs given");
     }
-    Ok(ranges)
+    Ok((ranges, ports))
+}
+
+/// Parse free-form text containing IPs / CIDRs. Inline `:port` suffixes are accepted and ignored.
+pub fn parse_entries(text: &str) -> Result<Vec<IpRange>> {
+    parse_entries_with_ports(text).map(|(ranges, _)| ranges)
 }
 
 /// Parse a comma separated port list such as `443` or `443,2053,8443`.
@@ -343,6 +435,26 @@ mod tests {
 
         assert!(parse_entries("   \n# only comments\n").is_err());
         assert!(parse_entries("1.1.1.1\nnot-an-ip\n").is_err());
+    }
+
+    #[test]
+    fn accepts_inline_ports_from_saved_lists() {
+        let text = "104.16.1.1:8443\n1.1.1.1:443, 8.8.8.8:8443\n[2001:db8::1]:2053\n104.16.0.0/24:443\n";
+        let (ranges, ports) = parse_entries_with_ports(text).unwrap();
+        assert_eq!(ranges.len(), 5);
+        assert_eq!(ports, vec![8443, 443, 2053]);
+        assert_eq!(ranges[0].ip_at(0), ip("104.16.1.1"));
+        assert_eq!(ranges[1].ip_at(0), ip("1.1.1.1"));
+        assert_eq!(ranges[2].ip_at(0), ip("8.8.8.8"));
+        assert_eq!(ranges[3].ip_at(0), ip("2001:db8::1"));
+        assert_eq!(ranges[4].count(), 256);
+
+        // parse_entry remains backwards compatible and plain IPv6 is not mistaken for host:port
+        assert_eq!(parse_entry("104.16.1.1:8443").unwrap().ip_at(0), ip("104.16.1.1"));
+        assert_eq!(parse_entry("2001:db8::1").unwrap().ip_at(0), ip("2001:db8::1"));
+        assert!(parse_entry_with_port("1.2.3.4:0").is_err());
+        assert!(parse_entry_with_port("1.2.3.4:notaport").is_err());
+        assert!(parse_entry_with_port("[2001:db8::1]443").is_err());
     }
 
     #[test]

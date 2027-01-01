@@ -8,15 +8,17 @@
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use eframe::egui;
 use egui_extras::{Column, TableBuilder};
 use futures::stream::{self, StreamExt};
+use ip_scanner::config::ConfigProfile;
 use ip_scanner::countries;
-use ip_scanner::input::{parse_entries, parse_ports, select_ips, IpRange};
+use ip_scanner::input::{parse_entries_with_ports, parse_ports, select_ips};
 use ip_scanner::probe::{probe, Mode, ProbeConfig, Record};
+use ip_scanner::targets;
 
 const APP_TITLE: &str = "IP Scanner";
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -42,33 +44,20 @@ const ORANGE: egui::Color32 = egui::Color32::from_rgb(251, 146, 60);
 const PURPLE: egui::Color32 = egui::Color32::from_rgb(167, 139, 250);
 const WHITE: egui::Color32 = egui::Color32::WHITE;
 
-/// Cloudflare's official IPv4 ranges (https://www.cloudflare.com/ips-v4).
-const CLOUDFLARE_V4: &str = "\
-173.245.48.0/20
-103.21.244.0/22
-103.22.200.0/22
-103.31.4.0/22
-141.101.64.0/18
-108.162.192.0/18
-190.93.240.0/20
-188.114.96.0/20
-197.234.240.0/22
-198.41.128.0/17
-162.158.0.0/15
-104.16.0.0/13
-104.24.0.0/14
-172.64.0.0/13
-131.0.72.0/22";
-
-fn cloudflare_v4_ranges() -> &'static [IpRange] {
-    static RANGES: OnceLock<Vec<IpRange>> = OnceLock::new();
-    RANGES.get_or_init(|| {
-        parse_entries(CLOUDFLARE_V4).expect("embedded Cloudflare IPv4 ranges must be valid")
-    })
+/// Summary of a custom IP list for live UI feedback.
+struct CustomSummary {
+    entries: usize,
+    total_ips: u128,
+    inline_ports: Vec<u16>,
 }
 
-fn cloudflare_v4_total_ips() -> u128 {
-    cloudflare_v4_ranges().iter().map(|range| range.count()).sum()
+fn summarize_custom_input(text: &str) -> Result<CustomSummary, String> {
+    let (ranges, inline_ports) = parse_entries_with_ports(text).map_err(|err| format!("{:#}", err))?;
+    Ok(CustomSummary {
+        entries: ranges.len(),
+        total_ips: ranges.iter().map(|range| range.count()).sum(),
+        inline_ports,
+    })
 }
 
 pub fn desktop_options() -> eframe::NativeOptions {
@@ -508,13 +497,15 @@ impl Preset {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum TargetSource {
     Cloudflare,
+    Google,
     Country,
     Custom,
 }
 
 impl TargetSource {
-    const ALL: [TargetSource; 3] = [
+    const ALL: [TargetSource; 4] = [
         TargetSource::Cloudflare,
+        TargetSource::Google,
         TargetSource::Country,
         TargetSource::Custom,
     ];
@@ -522,6 +513,7 @@ impl TargetSource {
     fn short_label(self) -> &'static str {
         match self {
             TargetSource::Cloudflare => "Cloudflare",
+            TargetSource::Google => "Google",
             TargetSource::Country => "Country",
             TargetSource::Custom => "Custom list",
         }
@@ -530,8 +522,9 @@ impl TargetSource {
     fn hint(self) -> &'static str {
         match self {
             TargetSource::Cloudflare => "Scan Cloudflare's official IPv4 ranges",
+            TargetSource::Google => "Scan the built-in Google frontend IPv4 ranges",
             TargetSource::Country => "Scan the bundled IP ranges of a country (offline)",
-            TargetSource::Custom => "Type, paste or load your own IPs / CIDRs",
+            TargetSource::Custom => "Type, paste or load your own IPs / CIDRs (ip:port allowed)",
         }
     }
 }
@@ -555,6 +548,7 @@ struct ScanRequest {
     expect: String,
     require_expect: bool,
     mode: Mode,
+    websocket: bool,
     ports: String,
     concurrency: usize,
     timeout_ms: u64,
@@ -595,6 +589,9 @@ struct ScannerApp {
     expect: String,
     require_expect: bool,
     mode: Mode,
+    websocket: bool,
+    config_input: String,
+    config_summary: Option<String>,
     ports: String,
     concurrency: usize,
     timeout_ms: u64,
@@ -640,6 +637,9 @@ impl ScannerApp {
             expect: expect.to_string(),
             require_expect,
             mode: Mode::Http,
+            websocket: false,
+            config_input: String::new(),
+            config_summary: None,
             ports: "443".to_string(),
             concurrency: 64,
             timeout_ms: 3000,
@@ -666,13 +666,79 @@ impl ScannerApp {
 
     fn apply_preset(&mut self, preset: Preset) {
         self.preset = preset;
+        match preset {
+            Preset::Google => {
+                // Google's frontend IPs answer the Google probe; Cloudflare ranges do not.
+                if self.target_source == TargetSource::Cloudflare {
+                    self.target_source = TargetSource::Google;
+                }
+            }
+            Preset::Cloudflare => {
+                if self.target_source == TargetSource::Google {
+                    self.target_source = TargetSource::Cloudflare;
+                }
+            }
+            Preset::Custom => {}
+        }
         let (sni, path, expect, require_expect) = preset.defaults();
         self.sni = sni.to_string();
         self.host.clear();
         self.path = path.to_string();
         self.expect = expect.to_string();
         self.require_expect = require_expect;
+        self.mode = Mode::Http;
+        self.websocket = false;
+        self.config_summary = None;
         self.message = None;
+    }
+
+    fn apply_config_text(&mut self, text: &str) {
+        match ConfigProfile::parse(text) {
+            Ok(profile) => match profile.to_probe() {
+                Ok(probe) => {
+                    let summary = profile.summary(&probe);
+                    self.preset = Preset::Custom;
+                    if self.target_source == TargetSource::Google {
+                        // Configs are normally fronted by Cloudflare; switch away from Google IPs.
+                        self.target_source = TargetSource::Cloudflare;
+                    }
+                    self.sni = probe.sni.clone();
+                    self.host = if probe.host == probe.sni {
+                        String::new()
+                    } else {
+                        probe.host.clone()
+                    };
+                    self.path = probe.path.clone();
+                    self.expect.clear();
+                    self.require_expect = false;
+                    self.mode = probe.mode;
+                    self.websocket = probe.websocket;
+                    self.ports = probe.port.to_string();
+                    self.config_summary = Some(summary.clone());
+                    self.message = Some(Notice::Info(format!(
+                        "Config applied: port {} · SNI {} · path {} · {}",
+                        probe.port,
+                        probe.sni,
+                        probe.path,
+                        probe.mode.as_str().to_uppercase()
+                    )));
+                }
+                Err(err) => {
+                    self.config_summary = None;
+                    self.message = Some(Notice::Error(format!(
+                        "Config needs attention: {:#}",
+                        err
+                    )));
+                }
+            },
+            Err(err) => {
+                self.config_summary = None;
+                self.message = Some(Notice::Error(format!(
+                    "Cannot parse config: {:#}",
+                    err
+                )));
+            }
+        }
     }
 
     fn reset_results(&mut self) {
@@ -695,6 +761,7 @@ impl ScannerApp {
     fn source_summary(&self) -> String {
         match self.target_source {
             TargetSource::Cloudflare => "Cloudflare ranges".to_string(),
+            TargetSource::Google => "Google ranges".to_string(),
             TargetSource::Country => match self
                 .country_index
                 .and_then(|index| countries::all().get(index))
@@ -740,6 +807,7 @@ impl ScannerApp {
             expect: self.expect.clone(),
             require_expect: self.require_expect,
             mode: self.mode,
+            websocket: self.websocket,
             ports: self.ports.clone(),
             concurrency: self.concurrency,
             timeout_ms: self.timeout_ms,
@@ -974,7 +1042,7 @@ impl ScannerApp {
         card(ui, |ui| {
             section(ui, "TARGETS", "IP source and ranges");
 
-            ui.columns(3, |columns| {
+            ui.columns(4, |columns| {
                 for (index, source) in TargetSource::ALL.iter().enumerate() {
                     let selected = self.target_source == *source;
                     let response = columns[index].add_sized(
@@ -982,8 +1050,20 @@ impl ScannerApp {
                         pill(selected, source.short_label()),
                     );
                     if response.clicked() && !selected {
-                        self.target_source = *source;
-                        self.message = None;
+                        match source {
+                            TargetSource::Google => {
+                                self.apply_preset(Preset::Google);
+                                self.target_source = TargetSource::Google;
+                            }
+                            TargetSource::Cloudflare if self.preset == Preset::Google => {
+                                self.apply_preset(Preset::Cloudflare);
+                                self.target_source = TargetSource::Cloudflare;
+                            }
+                            _ => {
+                                self.target_source = *source;
+                                self.message = None;
+                            }
+                        }
                     }
                     response.on_hover_text(source.hint());
                 }
@@ -993,11 +1073,12 @@ impl ScannerApp {
 
             match self.target_source {
                 TargetSource::Cloudflare => {
+                    let cf = targets::cloudflare_v4_ranges();
                     ui.label(rich(
                         format!(
                             "Cloudflare's official IPv4 ranges — {} CIDRs, {} addresses.",
-                            cloudflare_v4_ranges().len(),
-                            commas(cloudflare_v4_total_ips())
+                            cf.len(),
+                            commas(targets::total_ips(cf))
                         ),
                         11.5,
                         egui::FontFamily::Proportional,
@@ -1005,7 +1086,27 @@ impl ScannerApp {
                     ));
                     ui.add_space(4.0);
                     ui.label(rich(
-                        "Default source: random 1000 IPs on port 443 with the Cloudflare HTTPS probe.",
+                        "Matches the Cloudflare probe (www.cloudflare.com/cdn-cgi/trace). Random 1000 IPs on port 443 by default.",
+                        10.5,
+                        egui::FontFamily::Proportional,
+                        tint(MUTED, 190),
+                    ));
+                }
+                TargetSource::Google => {
+                    let google = targets::google_v4_ranges();
+                    ui.label(rich(
+                        format!(
+                            "Google frontend IPv4 ranges — {} CIDRs, {} addresses.",
+                            google.len(),
+                            commas(targets::total_ips(google))
+                        ),
+                        11.5,
+                        egui::FontFamily::Proportional,
+                        TEXT,
+                    ));
+                    ui.add_space(4.0);
+                    ui.label(rich(
+                        "Verified against www.google.com/generate_204. The Google probe is selected automatically; these frontends rotate over time, so add ranges in Custom list if needed.",
                         10.5,
                         egui::FontFamily::Proportional,
                         tint(MUTED, 190),
@@ -1136,7 +1237,7 @@ impl ScannerApp {
                             .desired_rows(4)
                             .desired_width(f32::INFINITY)
                             .font(egui::TextStyle::Monospace)
-                            .hint_text("104.16.0.0/24\n1.1.1.1, 8.8.8.8"),
+                            .hint_text("104.16.0.0/24\n1.1.1.1:443, 8.8.8.8:8443"),
                     );
                     ui.add_space(8.0);
                     ui.horizontal_wrapped(|ui| {
@@ -1150,8 +1251,23 @@ impl ScannerApp {
                             .on_hover_text("Fill the box with Cloudflare's official IPv4 ranges")
                             .clicked()
                         {
-                            self.inputs = CLOUDFLARE_V4.to_string();
+                            self.inputs = targets::CLOUDFLARE_V4.to_string();
                             self.message = None;
+                        }
+                        if ui
+                            .add(egui::Button::new(rich(
+                                "Fill Google ranges",
+                                12.0,
+                                egui::FontFamily::Proportional,
+                                TEXT,
+                            )))
+                            .on_hover_text("Fill the box with the built-in Google frontend IPv4 ranges")
+                            .clicked()
+                        {
+                            self.inputs = targets::GOOGLE_V4.to_string();
+                            if self.preset != Preset::Google {
+                                self.apply_preset(Preset::Google);
+                            }
                         }
                         #[cfg(not(target_os = "android"))]
                         {
@@ -1200,7 +1316,174 @@ impl ScannerApp {
                             self.inputs.clear();
                         }
                     });
+                    ui.add_space(6.0);
+                    if self.inputs.trim().is_empty() {
+                        ui.label(rich(
+                            format!(
+                                "Accepted: IPs, CIDRs, and ip:port lines (comments with #). Current probe: {}.",
+                                self.preset.label()
+                            ),
+                            10.5,
+                            egui::FontFamily::Proportional,
+                            tint(MUTED, 200),
+                        ));
+                    } else {
+                        match summarize_custom_input(&self.inputs) {
+                            Ok(summary) => {
+                                let ports_text = if summary.inline_ports.is_empty() {
+                                    String::new()
+                                } else {
+                                    format!(
+                                        " · inline ports: {}",
+                                        summary
+                                            .inline_ports
+                                            .iter()
+                                            .map(|p| p.to_string())
+                                            .collect::<Vec<_>>()
+                                            .join(",")
+                                    )
+                                };
+                                ui.label(rich(
+                                    format!(
+                                        "Parsed: {} entries · {} IPs{} · probe: {}",
+                                        commas(summary.entries as u128),
+                                        commas(summary.total_ips),
+                                        ports_text,
+                                        self.preset.label()
+                                    ),
+                                    10.5,
+                                    egui::FontFamily::Proportional,
+                                    GREEN,
+                                ));
+                                if !summary.inline_ports.is_empty() {
+                                    ui.label(rich(
+                                        "ip:port entries set the scan port automatically when Ports is left at 443.",
+                                        10.0,
+                                        egui::FontFamily::Proportional,
+                                        tint(MUTED, 200),
+                                    ));
+                                }
+                            }
+                            Err(err) => {
+                                ui.label(rich(
+                                    format!("Custom list error: {}", err),
+                                    10.5,
+                                    egui::FontFamily::Proportional,
+                                    RED,
+                                ));
+                            }
+                        }
+                        if self.preset != Preset::Custom {
+                            ui.add_space(3.0);
+                            ui.label(rich(
+                                format!(
+                                    "Heads-up: this list is probed with the {} preset. If your IPs are not {} servers, switch PROBE to Custom and set SNI.",
+                                    self.preset.label(),
+                                    self.preset.short_label()
+                                ),
+                                10.0,
+                                egui::FontFamily::Proportional,
+                                ORANGE,
+                            ));
+                        }
+                    }
                 }
+            }
+        });
+
+        ui.add_space(10.0);
+
+        card(ui, |ui| {
+            section(ui, "CONFIG (OPTIONAL)", "Find best IPs for a proxy config");
+            ui.label(rich(
+                "Paste a VLESS / VMess / Trojan share link, Xray/sing-box JSON, or Clash YAML. SNI, Host, path, port and transport are applied to the probe.",
+                10.5,
+                egui::FontFamily::Proportional,
+                tint(MUTED, 200),
+            ));
+            ui.add_space(6.0);
+            ui.add(
+                egui::TextEdit::multiline(&mut self.config_input)
+                    .desired_rows(3)
+                    .desired_width(f32::INFINITY)
+                    .font(egui::TextStyle::Monospace)
+                    .hint_text("vless://... or trojan://... or vmess://...\n{ \"outbounds\": [ ... ] }\nproxies:\n  - type: vless ..."),
+            );
+            ui.add_space(6.0);
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .add(egui::Button::new(rich(
+                        "Parse & apply",
+                        12.0,
+                        egui::FontFamily::Proportional,
+                        TEXT,
+                    )))
+                    .on_hover_text("Extract SNI / Host / path / port / transport from the config")
+                    .clicked()
+                {
+                    let text = self.config_input.clone();
+                    self.apply_config_text(&text);
+                }
+                #[cfg(not(target_os = "android"))]
+                {
+                    if ui
+                        .add(egui::Button::new(rich(
+                            "Load file...",
+                            12.0,
+                            egui::FontFamily::Proportional,
+                            TEXT,
+                        )))
+                        .on_hover_text("Load a config file and apply it")
+                        .clicked()
+                    {
+                        if let Some(path) = rfd::FileDialog::new()
+                            .add_filter(
+                                "Proxy config",
+                                &["txt", "json", "yaml", "yml", "conf"],
+                            )
+                            .add_filter("All files", &["*"])
+                            .pick_file()
+                        {
+                            match std::fs::read(&path) {
+                                Ok(bytes) => {
+                                    let text = String::from_utf8_lossy(&bytes)
+                                        .trim_start_matches('\u{feff}')
+                                        .to_string();
+                                    self.config_input = text.clone();
+                                    self.apply_config_text(&text);
+                                }
+                                Err(err) => {
+                                    self.message = Some(Notice::Error(format!(
+                                        "Cannot read {}: {}",
+                                        path.display(),
+                                        err
+                                    )));
+                                }
+                            }
+                        }
+                    }
+                }
+                if ui
+                    .add(egui::Button::new(rich(
+                        "Clear",
+                        12.0,
+                        egui::FontFamily::Proportional,
+                        MUTED,
+                    )))
+                    .clicked()
+                {
+                    self.config_input.clear();
+                    self.config_summary = None;
+                }
+            });
+            if let Some(summary) = &self.config_summary {
+                ui.add_space(6.0);
+                ui.label(rich(
+                    format!("Applied: {}", summary),
+                    10.5,
+                    egui::FontFamily::Proportional,
+                    GREEN,
+                ));
             }
         });
 
@@ -1257,6 +1540,13 @@ impl ScannerApp {
                     egui::FontFamily::Proportional,
                     ORANGE,
                 ));
+            }
+            if self.mode == Mode::Http {
+                ui.add_space(6.0);
+                ui.checkbox(&mut self.websocket, "WebSocket upgrade (accept HTTP 101)")
+                    .on_hover_text(
+                        "Sends Upgrade: websocket headers and treats HTTP 101 as success. Used automatically by ws / httpupgrade proxy configs.",
+                    );
             }
 
             ui.add_space(9.0);
@@ -2225,10 +2515,16 @@ async fn scan_worker(
     cancel: Arc<AtomicBool>,
     ctx: egui::Context,
 ) {
-    let (ranges, source_label) = match req.source {
+    let (ranges, source_label, inline_ports) = match req.source {
         TargetSource::Cloudflare => (
-            cloudflare_v4_ranges().to_vec(),
+            targets::cloudflare_v4_ranges().to_vec(),
             "Cloudflare ranges".to_string(),
+            Vec::new(),
+        ),
+        TargetSource::Google => (
+            targets::google_v4_ranges().to_vec(),
+            "Google ranges".to_string(),
+            Vec::new(),
         ),
         TargetSource::Country => {
             let country = match countries::lookup(req.country_code.as_deref().unwrap_or("")) {
@@ -2241,16 +2537,28 @@ async fn scan_worker(
                 format!("{} (IPv4)", country.label())
             };
             match country.ranges_for(req.include_ipv6) {
-                Ok(ranges) => (ranges, label),
+                Ok(ranges) => (ranges, label, Vec::new()),
                 Err(err) => return worker_fail(&tx, &ctx, format!("{:#}", err)),
             }
         }
-        TargetSource::Custom => match parse_entries(&req.inputs) {
-            Ok(ranges) => (ranges, "Custom list".to_string()),
+        TargetSource::Custom => match parse_entries_with_ports(&req.inputs) {
+            Ok((ranges, ports)) => (ranges, "Custom list".to_string(), ports),
             Err(err) => return worker_fail(&tx, &ctx, format!("{:#}", err)),
         },
     };
-    let ports = match parse_ports(&req.ports) {
+    let ports_raw = if req.source == TargetSource::Custom
+        && !inline_ports.is_empty()
+        && req.ports.trim() == "443"
+    {
+        inline_ports
+            .iter()
+            .map(|port| port.to_string())
+            .collect::<Vec<_>>()
+            .join(",")
+    } else {
+        req.ports.clone()
+    };
+    let ports = match parse_ports(&ports_raw) {
         Ok(p) => p,
         Err(err) => return worker_fail(&tx, &ctx, format!("{:#}", err)),
     };
@@ -2303,7 +2611,7 @@ async fn scan_worker(
         expect,
         Duration::from_millis(req.timeout_ms),
     ) {
-        Ok(cfg) => Arc::new(cfg),
+        Ok(cfg) => Arc::new(cfg.with_websocket(req.mode == Mode::Http && req.websocket)),
         Err(err) => return worker_fail(&tx, &ctx, format!("{:#}", err)),
     };
 
@@ -2322,7 +2630,11 @@ async fn scan_worker(
             .map(|p| p.to_string())
             .collect::<Vec<_>>()
             .join(","),
-        req.mode.as_str().to_uppercase(),
+        if req.mode == Mode::Http && req.websocket {
+            "HTTP+WS".to_string()
+        } else {
+            req.mode.as_str().to_uppercase()
+        },
         sni,
         req.timeout_ms,
         req.concurrency,

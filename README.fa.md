@@ -72,8 +72,9 @@ flowchart LR
 ### منابع آی‌پی
 
 - **Cloudflare** — رنج‌های رسمی IPv4 داخل برنامه (پیش‌فرض؛ همان رفتار نسخه‌های قبلی).
+- **Google** — رنج‌های منتخب IPv4 فرانت‌اند گوگل که با `www.google.com/generate_204` تست شده‌اند (۲۶ CIDR، ۷٬۱۶۸ آدرس، اسنپ‌شات 2027-01-01) داخل برنامه جاسازی شده‌اند. در اپ **Google** را انتخاب کن یا در CLI `ip-scanner --preset google --random --limit 500` را بزن — بدون فایل رنج و بدون DNS. فرانت‌اندهای anycast گوگل ممکن است تغییر کنند؛ در صورت نیاز رنج‌های بیشتر را در Custom list اضافه کن.
 - **Country (کشور)** — در GUI از بخش **TARGETS → Country** انتخاب کن یا در CLI از `--country IR`، `--country ir,de` یا `--country "South Korea"` استفاده کن. اسکن کشوری به‌طور پیش‌فرض از پیشوندهای **IPv4** آن کشور استفاده می‌کند؛ برای اضافه شدن IPv6 تیک **Include IPv6 ranges** را در اپ بزن یا در CLI سوییچ `--include-ipv6` را بده. پیشوندهایی که پنج RIR منطقه‌ای به هر کشور واگذار کرده‌اند داخل باینری جاسازی شده‌اند (۲۳۸ کشور / منطقه، اسنپ‌شات 2026-12-24، از [ipverse/country-ip-blocks](https://github.com/ipverse/country-ip-blocks) با مجوز CC0-1.0)؛ پس روی ویندوز، لینوکس، مک، اندروید و CLI کاملاً آفلاین کار می‌کند.
-- **لیست دلخواه (Custom list)** — هر IP / CIDR را paste یا بارگذاری کن (دکمه‌های **Fill Cloudflare ranges** و **Load file…** در اپ موجودند). در CLI می‌شود رنج‌های کشوری را با `--cidr` و `--file` ترکیب کرد.
+- **لیست دلخواه (Custom list)** — هر IP / CIDR / خط `ip:port` را paste یا بارگذاری کن (دکمه‌های **Fill Cloudflare ranges**، **Fill Google ranges** و **Load file…** در اپ موجودند). اپ همین‌طور خلاصه‌ی زنده‌ی پارس (تعداد ورودی، کل IPها، پورت‌های inline و پریست فعال) را نشان می‌دهد و اگر خط `ip:port` داشته باشی و **Ports** روی `443` مانده باشد، پورت خط را خودکار استفاده می‌کند. در CLI می‌شود رنج‌های کشوری را با `--cidr` و `--file` ترکیب کرد؛ در فایل و `--cidr` هم `ip:port` پذیرفته می‌شود و اگر `--ports` نداده باشی، پورت‌های inline استفاده می‌شوند.
 - دستور `ip-scanner --list-countries` همه‌ی کشورهای پشتیبانی‌شده را همراه با تعداد پیشوندهای IPv4 / IPv6 چاپ می‌کند.
 
 ### موتور تست
@@ -81,8 +82,9 @@ flowchart LR
 - اتصال مستقیم به هر IP؛ بدون هیچ lookup دی‌ان‌اس در طول اسکن.
 - اعتبارسنجی گواهی و نام دامنه با `rustls` و `webpki-roots`.
 - حالت‌های probe: `http` (TCP + TLS + HTTPS + بررسی محتوا)، `tls` (TCP + TLS با SNI)، `tcp` (فقط باز بودن پورت).
-- پریست‌ها: **Cloudflare** (`www.cloudflare.com`، `/cdn-cgi/trace`، الزام وجود `colo=`)، **Google** (`www.google.com`، `/generate_204`)، **Custom** (دامنه‌ی خودت).
-- بازنویسی هر بخش: `--sni`، `--host`، `--path`، `--expect`، `--no-expect`.
+- پریست‌ها: **Cloudflare** (`www.cloudflare.com`، `/cdn-cgi/trace`، الزام وجود `colo=`)، **Google** (`www.google.com`، `/generate_204`)، **Custom** (دامنه‌ی خودت). انتخاب پریست Google در اپ منبع IP را هم خودکار به رنج‌های Google تغییر می‌دهد (و برعکس) تا رنج کلادفلر اشتباهاً با SNI گوگل تست نشود.
+- **ورود کانفیگ پروکسی (اختیاری):** لینک اشتراک VLESS / VMess / Trojan، خروجی JSON نوع Xray/V2Ray یا sing-box، یا YAML نوع Clash را بده تا SNI، Host، مسیر، پورت و ترنسپورت (TCP / TLS / WS / Reality) را استخراج کند و بهترین IPها را برای همان کانفیگ پیدا کند. برای WebSocket هندشیک Upgrade فرستاده می‌شود و پاسخ HTTP `101` هم موفق حساب می‌شود.
+- بازنویسی هر بخش: `--sni`، `--host`، `--path`، `--expect`، `--no-expect`، `--mode`، `--ports`، `--websocket`.
 - اسکن چند پورتی (`443,2053,8443`) با concurrency و timeout قابل تنظیم برای هر مرحله.
 - نمونه‌گیری تصادفی و **متمایز** از رنج‌ها یا اسکن کامل ترتیبی؛ رنج‌های بزرگ به‌جای باز شدن در حافظه، نمونه‌گیری می‌شوند.
 - ثبت علت شکست به تفکیک مرحله: TCP، TLS، HTTP، وضعیت مسدود و نبود متن مورد انتظار.
@@ -90,8 +92,9 @@ flowchart LR
 ### اپلیکیشن دسکتاپ
 
 - یک رابط مشترک با Rust و `egui` / `eframe` (بدون WebView، بدون Electron و بدون رانتایم اضافه) برای ویندوز، لینوکس و مک.
-- **انتخابگر منبع آی‌پی** با سه حالت: **Cloudflare** (رنج‌های رسمی داخلی)، **Country** (لیست قابل جست‌وجوی ۲۳۸ کشور / منطقه با رنج‌های IPv4 / IPv6 آفلاین و تیک **Include IPv6 ranges**) و **Custom list** (کادر ورودی IP / CIDR به‌همراه دکمه‌های **Fill Cloudflare ranges** و **Load file…**).
-- انتخابگرهای قرصی (Segmented) برای پریست و حالت، و فیلدهای SNI، Host، Path و متن مورد انتظار.
+- **انتخابگر منبع آی‌پی** با چهار حالت: **Cloudflare** (رنج‌های رسمی داخلی)، **Google** (رنج‌های داخلی فرانت‌اند گوگل با اتصال خودکار به پریست Google)، **Country** (لیست قابل جست‌وجوی ۲۳۸ کشور / منطقه با رنج‌های IPv4 / IPv6 آفلاین و تیک **Include IPv6 ranges**) و **Custom list** (کادر ورودی IP / CIDR / `ip:port`، دکمه‌های **Fill Cloudflare ranges**، **Fill Google ranges** و **Load file…**، خلاصه‌ی زنده‌ی پارس و هشدار در صورت ناسازگاری پریست با لیست).
+- کارت **CONFIG (اختیاری)**: لینک اشتراک / JSON / YAML را paste کن یا فایل را بارگذاری کن و **Parse & apply** را بزن تا SNI، Host، مسیر، پورت، حالت و گزینه‌ی WebSocket خودکار پر شوند.
+- انتخابگرهای قرصی (Segmented) برای پریست و حالت، فیلدهای SNI، Host، Path و متن مورد انتظار، و تیک **WebSocket upgrade (accept HTTP 101)**.
 - گزینه‌های پورت‌ها، concurrency (۱ تا ۲۵۶)، timeout، نمونه‌گیری تصادفی و محدودیت تعداد IP.
 - نوار پیشرفت زنده، کارت‌های آماری **Working / Failed / Speed / Elapsed** و تفکیک خطاها بر اساس مرحله.
 - جدول نتایج با تأخیر رنگی، برچسب وضعیت HTTP و چیپ‌های `colo` / `server`؛ در پنجره‌های باریک (و در اندروید) همین نتایج به کارت‌های تک‌ستونی تمیز تبدیل می‌شوند.
@@ -105,7 +108,7 @@ flowchart LR
 - همیشه از چیدمان جمع‌وجور تک‌ستونی استفاده می‌کند و از نوارهای سیستمی فاصله می‌گیرد.
 - **Copy all** از طریق JNI نتیجه را در کلیپ‌بورد سیستم اندروید می‌گذارد.
 - **Save TXT** / **Save JSON** نتایج را در پوشه‌ی ذخیره‌سازی اپ (`Android/data/com.parsatech0.ipscanner/files/`) می‌نویسند؛ پس به مجوز حافظه نیازی نیست.
-- **منبع آی‌پی کشوری** روی اندروید هم آفلاین کار می‌کند — رنج‌های IPv4 + IPv6 همراه داخل خود APK کامپایل شده‌اند و نیازی به دانلود نیست (پیش‌فرض IPv4).
+- **منبع آی‌پی کشوری**، رنج‌های Google، پارس لیست دلخواه و کارت ورود کانفیگ روی اندروید هم آفلاین کار می‌کنند — رنج‌های همراه داخل خود APK کامپایل شده‌اند و نیازی به دانلود نیست (اسکن کشوری به‌طور پیش‌فرض IPv4 است).
 - برای دو معماری `arm64-v8a` (گوشی‌های مدرن) و `armeabi-v7a` (دستگاه‌های قدیمی‌تر) ساخته می‌شود؛ APK یونیورسال هر دو را دارد.
 
 ### نصب‌کننده (ویندوز)
@@ -116,44 +119,44 @@ flowchart LR
 - حذف کامل پوشه‌ی برنامه، میانبرها و ورودی رجیستری.
 - سوییچ‌های خط فرمان: `--silent`، `--dir <path>`، `--no-shortcuts`، `--no-registry`، `--no-launch`، `--uninstall`.
 
-## دانلود نسخه‌ی 1.2.0
+## دانلود نسخه‌ی 1.3.0
 
-فایل مورد نیازت را از [GitHub Releases](https://github.com/Parsatech0/ip-scanner/releases/latest) دانلود کن. ورک‌فلو نسخه‌ی `v1.2.0` همه‌ی پلتفرم‌ها را روی رانرهای تمیز GitHub Actions دوباره می‌سازد و پکیج‌ها را به‌همراه `SHA256SUMS.txt` منتشر می‌کند.
+فایل مورد نیازت را از [GitHub Releases](https://github.com/Parsatech0/ip-scanner/releases/latest) دانلود کن. ورک‌فلو نسخه‌ی `v1.3.0` همه‌ی پلتفرم‌ها را روی رانرهای تمیز GitHub Actions دوباره می‌سازد و پکیج‌ها را به‌همراه `SHA256SUMS.txt` منتشر می‌کند.
 
 ### ویندوز
 
 | بسته | نام فایل در Release | توضیح |
 |---|---|---|
-| **نصب‌کننده** | `IPScanner-1.2.0-installer-windows-x64.exe` | پیشنهادی برای دسکتاپ؛ برنامه، میانبرها و ورودی حذف را نصب می‌کند |
-| زیپ GUI | `IPScanner-1.2.0-gui-windows-x64.zip` | پوشه‌ی همراه با `IP Scanner.exe` و مستندات |
-| بسته‌ی پرتابل | `IPScanner-1.2.0-portable-windows-x64.zip` | GUI + CLI + فایل‌های رنج Cloudflare در یک پوشه |
-| CLI | `IPScanner-1.2.0-cli-windows-x64.exe` | اسکنر خط فرمان مستقل |
+| **نصب‌کننده** | `IPScanner-1.3.0-installer-windows-x64.exe` | پیشنهادی برای دسکتاپ؛ برنامه، میانبرها و ورودی حذف را نصب می‌کند |
+| زیپ GUI | `IPScanner-1.3.0-gui-windows-x64.zip` | پوشه‌ی همراه با `IP Scanner.exe` و مستندات |
+| بسته‌ی پرتابل | `IPScanner-1.3.0-portable-windows-x64.zip` | GUI + CLI + فایل‌های رنج Cloudflare در یک پوشه |
+| CLI | `IPScanner-1.3.0-cli-windows-x64.exe` | اسکنر خط فرمان مستقل |
 
 ### لینوکس
 
 | بسته | نام فایل در Release | توضیح |
 |---|---|---|
-| CLI x64 | `IPScanner-1.2.0-cli-linux-x64` | بیلد glibc برای توزیع‌های مدرن x86_64 |
-| CLI arm64 | `IPScanner-1.2.0-cli-linux-arm64` | برای سرورهای ARM64، رزبری‌پای ۶۴بیتی و بردهای ARM64 |
-| CLI armv7 | `IPScanner-1.2.0-cli-linux-armv7` | برای بردهای ۳۲بیتی ARM |
-| GUI x64 | `IPScanner-1.2.0-gui-linux-x64.tar.gz` | پوشه‌ی پرتابل شامل `ip-scanner`، مستندات و `ranges/` |
+| CLI x64 | `IPScanner-1.3.0-cli-linux-x64` | بیلد glibc برای توزیع‌های مدرن x86_64 |
+| CLI arm64 | `IPScanner-1.3.0-cli-linux-arm64` | برای سرورهای ARM64، رزبری‌پای ۶۴بیتی و بردهای ARM64 |
+| CLI armv7 | `IPScanner-1.3.0-cli-linux-armv7` | برای بردهای ۳۲بیتی ARM |
+| GUI x64 | `IPScanner-1.3.0-gui-linux-x64.tar.gz` | پوشه‌ی پرتابل شامل `ip-scanner`، مستندات و `ranges/` |
 
 ### مک
 
 | بسته | نام فایل در Release | توضیح |
 |---|---|---|
-| CLI Intel | `IPScanner-1.2.0-cli-macos-intel` | برای مک‌های Intel (x86_64) |
-| CLI Apple Silicon | `IPScanner-1.2.0-cli-macos-apple-silicon` | برای مک‌های M1 / M2 / M3 / M4 (arm64) |
-| GUI Intel | `IPScanner-1.2.0-gui-macos-intel.zip` | زیپ شامل `IP Scanner.app` (امضای ad-hoc) |
-| GUI Apple Silicon | `IPScanner-1.2.0-gui-macos-apple-silicon.zip` | زیپ شامل `IP Scanner.app` (امضای ad-hoc) |
+| CLI Intel | `IPScanner-1.3.0-cli-macos-intel` | برای مک‌های Intel (x86_64) |
+| CLI Apple Silicon | `IPScanner-1.3.0-cli-macos-apple-silicon` | برای مک‌های M1 / M2 / M3 / M4 (arm64) |
+| GUI Intel | `IPScanner-1.3.0-gui-macos-intel.zip` | زیپ شامل `IP Scanner.app` (امضای ad-hoc) |
+| GUI Apple Silicon | `IPScanner-1.3.0-gui-macos-apple-silicon.zip` | زیپ شامل `IP Scanner.app` (امضای ad-hoc) |
 
 ### اندروید
 
 | بسته | نام فایل در Release | توضیح |
 |---|---|---|
-| **APK یونیورسال** | `IPScanner-1.2.0-android-universal.apk` | پیشنهادی — هر دو معماری ARM را دارد |
-| APK arm64-v8a | `IPScanner-1.2.0-android-arm64-v8a.apk` | دانلود سبک‌تر برای گوشی‌های ۶۴بیتی مدرن |
-| APK armeabi-v7a | `IPScanner-1.2.0-android-armeabi-v7a.apk` | برای دستگاه‌های ۳۲بیتی قدیمی‌تر اندروید |
+| **APK یونیورسال** | `IPScanner-1.3.0-android-universal.apk` | پیشنهادی — هر دو معماری ARM را دارد |
+| APK arm64-v8a | `IPScanner-1.3.0-android-arm64-v8a.apk` | دانلود سبک‌تر برای گوشی‌های ۶۴بیتی مدرن |
+| APK armeabi-v7a | `IPScanner-1.3.0-android-armeabi-v7a.apk` | برای دستگاه‌های ۳۲بیتی قدیمی‌تر اندروید |
 
 ### هش فایل‌ها (Checksums)
 
@@ -165,7 +168,7 @@ flowchart LR
 
 ```powershell
 # Windows PowerShell
-Get-FileHash .\IPScanner-1.2.0-installer-windows-x64.exe -Algorithm SHA256
+Get-FileHash .\IPScanner-1.3.0-installer-windows-x64.exe -Algorithm SHA256
 ```
 
 ```bash
@@ -183,13 +186,14 @@ sha256sum -c SHA256SUMS.txt --ignore-missing
 
 ### اپ دسکتاپ ویندوز (پیشنهادی)
 
-1. فایل `IPScanner-1.2.0-installer-windows-x64.exe` را اجرا کن، **Install** را بزن و **IP Scanner** را از Start Menu باز کن (یا مستقیم `IP Scanner.exe` را اجرا کن — نصب اجباری نیست).
-2. در بخش **TARGETS** منبع آی‌پی را انتخاب کن: **Cloudflare**، **Country** (کشور را جست‌وجو و انتخاب کن؛ پیش‌فرض IPv4 است و برای اضافه شدن IPv6 تیک **Include IPv6 ranges** را بزن) یا **Custom list**.
-3. پریست **Cloudflare** را نگه دار یا **Google** / **Custom domain** را انتخاب کن.
-4. حالت تست را انتخاب کن: برای بررسی کامل **HTTP** را بگذار، یا روی شبکه‌ی فیلترشده / اینترنت ملی از **TLS** یا **TCP** استفاده کن.
-5. در صورت نیاز پورت‌ها، concurrency، timeout، نمونه‌گیری تصادفی و محدودیت تعداد IP را تنظیم کن.
-6. دکمه‌ی **Start scan** در هدر را بزن. آی‌پی‌های موفق همان لحظه در نتایج (سریع‌ترین اول) ظاهر می‌شوند.
-7. با **Copy all**، **Save TXT** یا **Save JSON** خروجی بگیر.
+1. فایل `IPScanner-1.3.0-installer-windows-x64.exe` را اجرا کن، **Install** را بزن و **IP Scanner** را از Start Menu باز کن (یا مستقیم `IP Scanner.exe` را اجرا کن — نصب اجباری نیست).
+2. در بخش **TARGETS** منبع آی‌پی را انتخاب کن: **Cloudflare**، **Google**، **Country** (کشور را جست‌وجو و انتخاب کن؛ پیش‌فرض IPv4 است و برای اضافه شدن IPv6 تیک **Include IPv6 ranges** را بزن) یا **Custom list**.
+3. پریست **Cloudflare** را نگه دار یا **Google** / **Custom domain** را انتخاب کن. با انتخاب Google، رنج‌های Google خودکار انتخاب می‌شوند؛ اگر Custom list با IPهای خودت داری، SNI / Host / path مناسب را وارد کن.
+4. اختیاری: در کارت **CONFIG** کانفیگ پروکسی را paste یا بارگذاری کن و **Parse & apply** را بزن تا تنظیمات probe برای همان کانفیگ پر شوند (به‌طور پیش‌فرض رنج‌های Cloudflare اسکن می‌شوند).
+5. حالت تست را انتخاب کن: برای بررسی کامل **HTTP** را بگذار، یا روی شبکه‌ی فیلترشده / اینترنت ملی از **TLS** یا **TCP** استفاده کن.
+6. در صورت نیاز پورت‌ها، concurrency، timeout، نمونه‌گیری تصادفی و محدودیت تعداد IP را تنظیم کن.
+7. دکمه‌ی **Start scan** در هدر را بزن. آی‌پی‌های موفق همان لحظه در نتایج (سریع‌ترین اول) ظاهر می‌شوند.
+8. با **Copy all**، **Save TXT** یا **Save JSON** خروجی بگیر.
 
 ### اپ دسکتاپ لینوکس
 
@@ -202,8 +206,8 @@ sudo apt-get install -y libgl1 libegl1 libxkbcommon0 libx11-6 libwayland-client0
 # Fedora
 sudo dnf install -y mesa-libGL mesa-libEGL libxkbcommon libX11 wayland-libs-client glib2
 
-tar -xzf IPScanner-1.2.0-gui-linux-x64.tar.gz
-cd IPScanner-1.2.0-gui-linux-x64
+tar -xzf IPScanner-1.3.0-gui-linux-x64.tar.gz
+cd IPScanner-1.3.0-gui-linux-x64
 chmod +x ip-scanner
 ./ip-scanner
 ```
@@ -214,19 +218,19 @@ chmod +x ip-scanner
 
 ```bash
 # زیپ متناسب با مک خودت را انتخاب کن
-unzip IPScanner-1.2.0-gui-macos-apple-silicon.zip
-cd IPScanner-1.2.0-gui-macos-apple-silicon   # یا ...-gui-macos-intel
+unzip IPScanner-1.3.0-gui-macos-apple-silicon.zip
+cd IPScanner-1.3.0-gui-macos-apple-silicon   # یا ...-gui-macos-intel
 xattr -dr com.apple.quarantine "IP Scanner.app"
 open "IP Scanner.app"
 ```
 
-می‌توانی `IP Scanner.app` را به `/Applications` کپی کنی. اگر ترمینال را ترجیح می‌دهی، فایل‌های CLI بعد از `chmod +x` و حذف صفت quarantine (`xattr -d com.apple.quarantine IPScanner-1.2.0-cli-macos-apple-silicon`) مستقیم اجرا می‌شوند.
+می‌توانی `IP Scanner.app` را به `/Applications` کپی کنی. اگر ترمینال را ترجیح می‌دهی، فایل‌های CLI بعد از `chmod +x` و حذف صفت quarantine (`xattr -d com.apple.quarantine IPScanner-1.3.0-cli-macos-apple-silicon`) مستقیم اجرا می‌شوند.
 
 ### اپ اندروید
 
-1. فایل `IPScanner-1.2.0-android-universal.apk` (یا APK مخصوص معماری گوشی‌ات) را روی دستگاه دانلود کن.
+1. فایل `IPScanner-1.3.0-android-universal.apk` (یا APK مخصوص معماری گوشی‌ات) را روی دستگاه دانلود کن.
 2. با فایل‌منیجر بازش کن و در صورت درخواست، **Install unknown apps** را برای آن فایل‌منیجر یا مرورگر فعال کن.
-3. **IP Scanner** را از لیست اپ‌ها باز کن، منبع آی‌پی (**Cloudflare**، **Country** یا **Custom list**)، پریست و حالت تست را انتخاب کن و **Start scan** را بزن.
+3. **IP Scanner** را از لیست اپ‌ها باز کن، منبع آی‌پی (**Cloudflare**، **Google**، **Country** یا **Custom list**)، پریست و حالت تست را انتخاب کن و **Start scan** را بزن. می‌توانی قبل از اسکن کانفیگ پروکسی را هم در **CONFIG** paste و اعمال کنی.
 4. با **Copy all** نتیجه را در کلیپ‌بورد بگیر، یا با **Save TXT** / **Save JSON** ذخیره کن و فایل‌ها را از `Android/data/com.parsatech0.ipscanner/files/` بردار (مثلاً با اپ Files یا `adb pull`).
 
 ### خط فرمان
@@ -235,36 +239,45 @@ open "IP Scanner.app"
 
 ```bash
 # ۱) آی‌پی‌های تمیز یک کشور: رنج‌های آفلاین همراه برنامه (ایران، ۱۰۰۰ نمونه‌ی تصادفی)
-./IPScanner-1.2.0-cli-linux-x64 --country IR --random --limit 1000 --output clean-ips.txt
+./IPScanner-1.3.0-cli-linux-x64 --country IR --random --limit 1000 --output clean-ips.txt
 
 # ۲) چند کشور با کد یا نام
-./IPScanner-1.2.0-cli-linux-x64 --country ir,de --random --limit 500 --ports 443,2053
+./IPScanner-1.3.0-cli-linux-x64 --country ir,de --random --limit 500 --ports 443,2053
 
 # ۳) نمایش لیست همه‌ی کشورهای همراه با تعداد پیشوندها
-./IPScanner-1.2.0-cli-linux-x64 --list-countries
+./IPScanner-1.3.0-cli-linux-x64 --list-countries
 
-# ۴) آی‌پی‌های تمیز کلادفلر: نمونه‌گیری تصادفی از رنج‌های رسمی
-./IPScanner-1.2.0-cli-linux-x64 --file ranges/cloudflare-v4.txt --random --limit 1000 --output clean-ips.txt
+# ۴) آی‌پی‌های تمیز کلادفلر: رنج‌های رسمی داخلی
+./IPScanner-1.3.0-cli-linux-x64 --preset cloudflare --random --limit 1000 --output clean-ips.txt
 
-# ۵) اسکن کامل ترتیبی یک /24
-./IPScanner-1.2.0-cli-linux-x64 --cidr 104.16.0.0/24
+# ۵) آی‌پی‌های تمیز گوگل: رنج‌های داخلی فرانت‌اند گوگل
+./IPScanner-1.3.0-cli-linux-x64 --preset google --random --limit 500 --output clean-google.txt
 
-# ۶) چند رنج و چند پورت هم‌زمان (رنج کشوری را می‌توان با --cidr / --file ترکیب کرد)
-./IPScanner-1.2.0-cli-linux-x64 --country IR --cidr 104.16.0.0/24 --ports 443,2053,8443 --concurrency 96
+# ۶) بهترین آی‌پی‌ها برای یک کانفیگ پروکسی (لینک VLESS / VMess / Trojan، JSON یا YAML)
+./IPScanner-1.3.0-cli-linux-x64 --config my-config.txt --random --limit 1000 --output clean-ips.txt
 
-# ۷) دامنه‌ی خودت پشت کلادفلر
-./IPScanner-1.2.0-cli-linux-x64 --country DE --random --limit 500 --preset generic --sni vpn.example.com
+# ۷) اسکن لیست ذخیره‌شده‌ی ip:port (پورت‌های inline خودکار استفاده می‌شوند)
+./IPScanner-1.3.0-cli-linux-x64 --preset cloudflare --file clean-ips.txt --limit 50
 
-# ۸) اینترنت ملی / فیلترینگ شدید: فقط بررسی پاسخ‌دهی
-./IPScanner-1.2.0-cli-linux-x64 --cidr 1.1.1.1,8.8.8.8 --mode tcp
+# ۸) اسکن کامل ترتیبی یک /24
+./IPScanner-1.3.0-cli-linux-x64 --cidr 104.16.0.0/24
 
-# ۹) خروجی کامل JSON برای پردازش بیشتر
-./IPScanner-1.2.0-cli-linux-x64 --file ranges/cloudflare-v4.txt --random --limit 2000 --output results.json
+# ۹) چند رنج و چند پورت هم‌زمان (رنج کشوری را می‌توان با --cidr / --file ترکیب کرد)
+./IPScanner-1.3.0-cli-linux-x64 --country IR --cidr 104.16.0.0/24 --ports 443,2053,8443 --concurrency 96
+
+# ۱۰) دامنه‌ی خودت پشت کلادفلر
+./IPScanner-1.3.0-cli-linux-x64 --country DE --random --limit 500 --preset generic --sni vpn.example.com
+
+# ۱۱) اینترنت ملی / فیلترینگ شدید: فقط بررسی پاسخ‌دهی
+./IPScanner-1.3.0-cli-linux-x64 --cidr 1.1.1.1,8.8.8.8 --mode tcp
+
+# ۱۲) خروجی کامل JSON برای پردازش بیشتر
+./IPScanner-1.3.0-cli-linux-x64 --preset cloudflare --random --limit 2000 --output results.json
 ```
 
-در ویندوز به‌جای آن از `.\IPScanner-1.2.0-cli-windows-x64.exe` استفاده کن. در لینوکس/مک یک‌بار `chmod +x` روی فایل CLI بزن و در مک صفت quarantine را حذف کن.
+در ویندوز به‌جای آن از `.\IPScanner-1.3.0-cli-windows-x64.exe` استفاده کن. در لینوکس/مک یک‌بار `chmod +x` روی فایل CLI بزن و در مک صفت quarantine را حذف کن.
 
-> پوشه‌ی `ranges/` را کنار فایل اجرایی CLI نگه دار یا مسیر کامل بده.
+> پوشه‌ی `ranges/` فایل‌های رنج اضافی (`cloudflare-v4.txt`، `cloudflare-v6.txt`، `google-v4.txt`) را دارد و می‌توانی با `--file` بدهی. رنج‌های IPv4 کلادفلر و گوگل داخل خود باینری هم هستند.
 
 نمونه‌ی خروجی:
 
@@ -286,14 +299,16 @@ Scan finished
 | `--country <COUNTRY>` | — | اسکن رنج‌های IPv4 همراهِ یک یا چند کشور (کد ISO یا نام؛ قابل تکرار و با کاما جدا می‌شود): `IR`، `ir,de`، `"South Korea"`. با `--cidr` / `--file` ترکیب می‌شود |
 | `--include-ipv6` | خاموش | اضافه شدن پیشوندهای IPv6 برای `--country` (اسکن کشوری به‌طور پیش‌فرض فقط IPv4 است) |
 | `--list-countries` | — | چاپ همه‌ی کشورهای همراه با تعداد پیشوندهای IPv4 / IPv6 و خروج |
-| `--preset <cloudflare\|google\|generic>` | `cloudflare` | پریست probe |
-| `--sni <DOMAIN>` | از پریست | مقدار SNI در TLS و `Host` پیش‌فرض |
+| `--config <FILE_OR_TEXT>` | — | پارس لینک VLESS / VMess / Trojan، JSON نوع Xray/V2Ray/sing-box یا YAML نوع Clash؛ SNI / Host / path / پورت / حالت را پر می‌کند و اگر هدف دیگری ندهی رنج‌های داخلی Cloudflare را اسکن می‌کند |
+| `--preset <cloudflare\|google\|generic>` | `cloudflare` | پریست probe. بدون هدف دیگر، `cloudflare` و `google` رنج‌های داخلی IPv4 خودشان را اسکن می‌کنند؛ `generic` هدف لازم دارد |
+| `--sni <DOMAIN>` | از پریست/کانفیگ | مقدار SNI در TLS و `Host` پیش‌فرض |
 | `--host <HOST>` | همان SNI | هدر `Host` در درخواست HTTP |
-| `--path <PATH>` | از پریست | مسیر درخواست HTTP (باید با `/` شروع شود) |
+| `--path <PATH>` | از پریست/کانفیگ | مسیر درخواست HTTP (باید با `/` شروع شود) |
 | `--expect <TEXT>` | از پریست | متنی که باید در بدنه‌ی پاسخ باشد (روی پریست اولویت دارد) |
 | `--no-expect` | خاموش | غیرفعال کردن شرط متن؛ هر پاسخ `2xx`/`3xx` پذیرفته می‌شود |
-| `--mode <tcp\|tls\|http>` | `http` | عمق تست |
-| `--ports <LIST>` | `443` | پورت‌ها با کاما: `443,2053,8443` |
+| `--mode <tcp\|tls\|http>` | `http` یا کانفیگ | عمق تست |
+| `--websocket` | خودکار برای کانفیگ WS | ارسال هدرهای `Upgrade: websocket` و پذیرش HTTP `101` |
+| `--ports <LIST>` | `443` / inline / کانفیگ | پورت‌ها با کاما: `443,2053,8443`. اگر ندهی، پورت‌های `ip:port` یا پورت کانفیگ استفاده می‌شوند |
 | `--concurrency <N>` | `64` | تعداد probe هم‌زمان |
 | `--timeout-ms <MS>` | `3000` | مهلت هر مرحله (TCP / TLS / HTTP) |
 | `--limit <N>` | — | حداکثر تعداد IP برای اسکن (در حالت تصادفی بدون limit، پیش‌فرض ۱۰۰۰) |
@@ -320,6 +335,27 @@ python scripts/update-country-ranges.py
 ```
 
 این اسکریپت آخرین نسخه‌ی upstream را دانلود می‌کند، `data/countries/` و `src/country_data.rs` را بازنویسی می‌کند و تاریخ اسنپ‌شات و فایل مجوز CC0 را ثبت می‌کند.
+
+## پریست و رنج‌های Google
+
+- **در اپ:** در بخش **TARGETS** یا **PROBE** گزینه‌ی **Google** را بزن — هر دو خودکار با هم هماهنگ می‌شوند تا تست گوگل روی رنج‌های فرانت‌اند گوگل انجام شود نه رنج‌های کلادفلر. همین رنج‌ها با دکمه‌ی **Fill Google ranges** در Custom list هم در دسترس‌اند.
+- **در CLI:** دستور `ip-scanner --preset google --random --limit 500 --output clean-google.txt` اگر `--cidr` / `--file` / `--country` ندهی از رنج‌های داخلی Google استفاده می‌کند. هدف‌های صریح همچنان بر رنج‌های داخلی اولویت دارند.
+- فرانت‌اندهای anycast گوگل بیشتر از کلادفلر تغییر می‌کنند. لیست همراه یک اسنپ‌شات منتخب است (۲۶ CIDR، ۷٬۱۶۸ آدرس IPv4 که در 2027-01-01 با `www.google.com/generate_204` تست شده‌اند). اگر منطقه‌ی تو به پیشوندهای دیگری می‌چرخد، آن‌ها را در Custom list یا `ranges/google-v4.txt` اضافه کن یا فایل رنج خودت را بده.
+
+## ورود کانفیگ پروکسی (اختیاری)
+
+کانفیگ واقعی‌ات را به اسکنر بده تا تنظیمات probe را استخراج کند و بهترین IPها را برای همان کانفیگ پیدا کند:
+
+| ورودی | مثال |
+|---|---|
+| لینک اشتراک | `vless://…`، `vmess://…` (JSON به‌صورت base64)، `trojan://…` |
+| JSON نوع Xray / V2Ray | `outbounds` شامل خروجی `vless` / `vmess` / `trojan` و `streamSettings` |
+| JSON نوع sing-box | خروجی با `type`، `server`، `server_port`، `tls`، `transport` |
+| YAML نوع Clash / Clash.Meta | لیست `proxies:` شامل `ws-opts`، `tls`، `servername`، `reality-opts` یا یک اسنیپت پروکسی |
+
+- **CLI:** `ip-scanner --config my-config.txt --random --limit 1000 --output clean-ips.txt` (یا خود لینک / JSON / YAML را مستقیم به `--config` بده). کانفیگ SNI، Host، مسیر، پورت و حالت را تعیین می‌کند؛ فلگ‌های صریح مثل `--sni` / `--mode` / `--ports` همچنان اولویت دارند. بدون هدف دیگر، رنج‌های داخلی Cloudflare اسکن می‌شوند که حالت معمول کانفیگ‌های پشت CDN است. برای هدف دیگر از `--preset google` یا `--file` / `--cidr` استفاده کن.
+- **در اپ:** کانفیگ را در کارت **CONFIG (اختیاری)** paste کن یا با **Load file…** بارگذاری کن و **Parse & apply** را بزن. پریست به **Custom** تغییر می‌کند، SNI / Host / path / پورت / حالت پر می‌شوند و در صورت نیاز WebSocket upgrade روشن می‌شود. منبع آی‌پی را در **TARGETS** بررسی یا تغییر بده (برای کانفیگ‌های پشت CDN معمولاً Cloudflare).
+- **مدیریت ترنسپورت:** کانفیگ‌های WebSocket (`ws` / `httpupgrade`) هندشیک HTTP Upgrade می‌فرستند و HTTP `101` را می‌پذیرند؛ کانفیگ‌های TLS/TCP از حالت TLS استفاده می‌کنند؛ کانفیگ‌های Reality فقط TCP + هندشیک TLS/اعتبار گواهی را بررسی می‌کنند؛ کانفیگ‌های بدون TLS به بررسی TCP برمی‌گردند. برای gRPC / HTTP2 / xhttp فقط TLS بررسی می‌شود چون ترنسپورت کامل پیاده‌سازی نشده. اسکنر هرگز به سرور داخل کانفیگ وصل نمی‌شود — فقط IPهای کاندید را با پارامترهای استخراج‌شده تست می‌کند.
 
 ## سناریوی اینترنت ملی و «آی‌پی سفید»
 
@@ -402,7 +438,7 @@ APKهای امضاشده در `gui/target/release/apk/ip-scanner.apk` ساخته
 | [`build-android.yml`](.github/workflows/build-android.yml) | ورک‌فلوی قابل فراخوانی: ساخت و امضای APK یونیورسال، `arm64-v8a` و `armeabi-v7a` با Android SDK/NDK |
 | [`release.yml`](.github/workflows/release.yml) | با تگ‌های `v*` (یا اجرای دستی) فعال می‌شود: سه ورک‌فلوی بیلد را صدا می‌زند، همه‌ی خروجی‌ها را جمع می‌کند، `SHA256SUMS.txt` را می‌سازد و GitHub Release را منتشر می‌کند |
 
-push کردن تگی مثل `v1.2.0` ورک‌فلوی انتشار را شروع می‌کند. هر کدام از ورک‌فلوهای بیلد را می‌توان از تب Actions به‌صورت دستی هم اجرا کرد.
+push کردن تگی مثل `v1.3.0` ورک‌فلوی انتشار را شروع می‌کند. هر کدام از ورک‌فلوهای بیلد را می‌توان از تب Actions به‌صورت دستی هم اجرا کرد.
 
 سکرت‌های اختیاری امضای اندروید (در **Settings → Secrets and variables → Actions** مخزن):
 
@@ -417,13 +453,15 @@ push کردن تگی مثل `v1.2.0` ورک‌فلوی انتشار را شرو�
 src/                       اسکنر CLI و کتابخانه‌ی مشترک probe
   main.rs                  نقطه‌ی ورود CLI، پیشرفت، خلاصه و خروجی
   lib.rs                   خروجی‌های کتابخانه برای CLI و GUI
-  input.rs                 پارس IP / CIDR / پورت و انتخاب IP
+  input.rs                 پارس IP / CIDR / ip:port و انتخاب IP
   countries.rs             جست‌وجوی کشور، رنج‌های آفلاین و جدول --list-countries
   country_data.rs          جدول تولیدشده از data/countries/*.txt (دستی ویرایش نشود)
-  probe.rs                 موتور تست TCP / TLS / HTTP
+  targets.rs               رنج‌های داخلی IPv4 کلادفلر و گوگل
+  config.rs                پارسر کانفیگ پروکسی (لینک VLESS / VMess / Trojan، JSON، YAML)
+  probe.rs                 موتور تست TCP / TLS / HTTP (+ WebSocket)
 data/countries/            رنج‌های آفلاین IPv4 + IPv6 کشورها (ipverse، مجوز CC0-1.0)
 scripts/update-country-ranges.py  به‌روزرسانی data/countries/ و src/country_data.rs
-ranges/                    رنج‌های رسمی IPv4 و IPv6 کلادفلر
+ranges/                    رنج‌های رسمی IPv4/IPv6 کلادفلر و رنج‌های منتخب IPv4 گوگل
 gui/                       کتابخانه‌ی مشترک GUI + اپ دسکتاپ + نصب‌کننده + متادیتای اندروید
   src/app.rs               رابط مشترک egui (دسکتاپ و اندروید، چیدمان جمع‌وجور واکنش‌گرا)
   src/lib.rs               کتابخانه / نقطه‌ی ورود اندروید (android_main)
@@ -445,7 +483,10 @@ IP Scanner فقط تست‌های استاندارد اتصال TCP، TLS و HTT
 ## عیب‌یابی
 
 - **هیچ آی‌پی موفقی پیدا نشد:** timeout را بیشتر کن، پریست / SNI / مسیر دیگری را امتحان کن، هدف‌های بیشتری بده یا concurrency را کمتر کن. زیر فیلترینگ شدید اول با حالت `tls` یا `tcp` بررسی کن که مسیر اصلاً باز است یا نه.
-- **آی‌پی‌های کلادفلر برای کلادفلر کار می‌کنند ولی برای سرویس من نه:** دامنه‌ی تو باید پشت کلادفلر باشد و SNI باید همان دامنه باشد — از `--preset generic --sni your-domain.example` (یا پریست Custom domain در GUI) استفاده کن.
+- **آی‌پی‌های کلادفلر برای کلادفلر کار می‌کنند ولی برای سرویس من نه:** دامنه‌ی تو باید پشت کلادفلر باشد و SNI باید همان دامنه باشد — از `--preset generic --sni your-domain.example` (یا پریست Custom domain در GUI) استفاده کن، یا کانفیگت را با `--config` وارد کن.
+- **پریست Google چیزی پیدا نکرد:** مطمئن شو رنج‌های Google را اسکن می‌کنی نه کلادفلر. در اپ انتخاب **Google** این کار را خودکار انجام می‌دهد؛ در CLI `--preset google` را بدون `--cidr` / `--file` بزن تا رنج‌های داخلی استفاده شوند، یا `ranges/google-v4.txt` را بده. فرانت‌اندهای گوگل تغییر می‌کنند؛ در صورت نیاز رنج‌های جدید را در Custom list اضافه کن.
+- **لیست دلخواه برای همه‌ی IPها شکست می‌خورد:** پریست probe باید با لیست بخواند. IPهای کلادفلر پریست Cloudflare می‌خواهند، IPهای گوگل پریست Google، و دامنه/IP دلخواه پریست **Custom** با SNI / Host / path درست. اپ وقتی پریست نخواند هشدار می‌دهد و خطای پارس را زنده نشان می‌دهد. خطوط ذخیره‌شده‌ی `ip:port` پذیرفته می‌شوند و وقتی **Ports** / `--ports` روی `443` پیش‌فرض باشد پورت inline استفاده می‌شود.
+- **ورود کانفیگ می‌گوید SNI لازم است:** سرور کانفیگ یک آدرس IP است (یا دامنه ندارد) و SNI قابل استخراج نیست. دامنه را در CLI با `--sni` بده یا در اپ در فیلد **SNI** تایپ کن.
 - **نتیجه با گذشت زمان عوض می‌شود:** طبیعی است. آی‌پی تمیز به اپراتور، منطقه و شرایط فعلی فیلترینگ بستگی دارد؛ هر چند وقت یک‌بار دوباره اسکن کن.
 - **اسکن کند است یا اتصال قطع می‌شود:** concurrency را کمتر کن (مثلاً ۱۶ تا ۳۲) و timeout را بیشتر. از اسکن ترتیبی رنج‌های عظیم روی خط ضعیف پرهیز کن.
 - **رنج‌های بزرگ رد می‌شوند:** رنج‌های بزرگ‌تر از سقف حافظه (بیش از ۱٬۰۰۰٬۰۰۰ آی‌پی) نیاز به `--random --limit N` دارند؛ رنج‌های IPv6 (کلادفلر یا کشورها با IPv6 فعال) بسیار بزرگ‌اند و همیشه باید این‌طور نمونه‌گیری شوند.

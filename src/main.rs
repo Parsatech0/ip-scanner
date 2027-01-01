@@ -20,9 +20,11 @@ use colored::Colorize;
 use futures::stream::{self, StreamExt};
 use indicatif::{ProgressBar, ProgressStyle};
 
+use ip_scanner::config::ConfigProfile;
 use ip_scanner::countries;
-use ip_scanner::input::{collect_explicit_ranges, parse_ports, select_ips};
+use ip_scanner::input::{collect_explicit_ranges_with_ports, parse_ports, select_ips};
 use ip_scanner::probe::{probe, Mode, ProbeConfig, Record};
+use ip_scanner::targets;
 
 /// How many working IPs are printed in the final table.
 const TOP_SHOWN: usize = 25;
@@ -41,8 +43,14 @@ EXAMPLES:
   List every bundled country with its IPv4 / IPv6 prefix counts:
     ip-scanner --list-countries
 
-  Find clean Cloudflare IPs (random sample from the official ranges):
-    ip-scanner --file ranges/cloudflare-v4.txt --random --limit 1000 --output clean-ips.txt
+  Find clean Cloudflare IPs (built-in official IPv4 ranges):
+    ip-scanner --preset cloudflare --random --limit 1000 --output clean-ips.txt
+
+  Find clean Google IPs (built-in Google frontend ranges):
+    ip-scanner --preset google --random --limit 500 --output clean-google.txt
+
+  Find the best IPs for a proxy config (VLESS/VMess/Trojan link, JSON or Clash YAML):
+    ip-scanner --config my-config.txt --random --limit 1000 --output clean-ips.txt
 
   Scan one /24 sequentially and save full details as JSON:
     ip-scanner --cidr 104.16.0.0/24 --output results.json
@@ -98,6 +106,12 @@ struct Args {
     #[arg(long)]
     list_countries: bool,
 
+    /// Optional proxy config: file path or inline text (vless://, vmess://, trojan:// link,
+    /// Xray/V2Ray/sing-box JSON, or Clash YAML). Extracts SNI / Host / path / port / transport
+    /// for the probe; with no --cidr/--file/--country it scans the built-in Cloudflare ranges
+    #[arg(long, value_name = "FILE_OR_TEXT")]
+    config: Option<String>,
+
     /// Probe preset (sets default SNI / path / expected text)
     #[arg(long, value_enum, default_value_t = Preset::Cloudflare)]
     preset: Preset,
@@ -123,12 +137,18 @@ struct Args {
     no_expect: bool,
 
     /// Probe depth: tcp = reachability, tls = TCP + TLS handshake, http = full HTTPS request
-    #[arg(long, value_enum, default_value_t = Mode::Http)]
-    mode: Mode,
+    /// (default: http, or the config's transport-aware mode when --config is used)
+    #[arg(long, value_enum)]
+    mode: Option<Mode>,
+
+    /// Send WebSocket upgrade headers and accept HTTP 101 (automatic for ws/httpupgrade configs)
+    #[arg(long)]
+    websocket: bool,
 
     /// Port(s) to probe; comma separated, e.g. 443 or 443,2053,8443
-    #[arg(long, default_value = "443", value_name = "PORTS")]
-    ports: String,
+    /// (default: 443, or inline ip:port / config port when available)
+    #[arg(long, value_name = "PORTS")]
+    ports: Option<String>,
 
     /// Number of probes running at the same time
     #[arg(long, default_value_t = 64, value_name = "N")]
@@ -184,16 +204,51 @@ struct ProbeSettings {
     host: String,
     path: String,
     expect: Option<String>,
+    mode: Mode,
+    websocket: bool,
+    config_summary: Option<String>,
 }
 
-fn resolve_probe(args: &Args) -> Result<ProbeSettings> {
+fn read_config_input(raw: &str) -> Result<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        bail!("--config must not be empty");
+    }
+    let looks_like_path = !trimmed.contains('\n')
+        && !trimmed.contains("://")
+        && !trimmed.starts_with('{')
+        && !trimmed.starts_with('[')
+        && (trimmed.contains('\\')
+            || trimmed.contains('/')
+            || trimmed.ends_with(".json")
+            || trimmed.ends_with(".yaml")
+            || trimmed.ends_with(".yml")
+            || trimmed.ends_with(".txt")
+            || trimmed.ends_with(".conf"));
+    let path = PathBuf::from(trimmed);
+    if path.is_file() || looks_like_path {
+        return std::fs::read_to_string(&path)
+            .with_context(|| format!("cannot read config file {}", path.display()));
+    }
+    Ok(raw.to_string())
+}
+
+fn resolve_settings(args: &Args, profile: Option<&ConfigProfile>) -> Result<ProbeSettings> {
+    let config_probe = match profile {
+        Some(profile) => Some(profile.to_probe()?),
+        None => None,
+    };
     let (default_sni, default_path, default_expect) = match args.preset {
         Preset::Cloudflare => ("www.cloudflare.com", "/cdn-cgi/trace", Some("colo=")),
         Preset::Google => ("www.google.com", "/generate_204", None),
         Preset::Generic => ("", "/", None),
     };
 
-    let sni = args.sni.clone().unwrap_or_else(|| default_sni.to_string());
+    let sni = args
+        .sni
+        .clone()
+        .or_else(|| config_probe.as_ref().map(|p| p.sni.clone()))
+        .unwrap_or_else(|| default_sni.to_string());
     let sni = sni.trim().trim_end_matches('.').to_string();
     if sni.is_empty() {
         bail!("--preset generic needs --sni <domain> (the TLS SNI / Host to probe with)");
@@ -202,7 +257,11 @@ fn resolve_probe(args: &Args) -> Result<ProbeSettings> {
         bail!("--sni must not contain spaces or control characters");
     }
 
-    let host = args.host.clone().unwrap_or_else(|| sni.clone());
+    let host = args
+        .host
+        .clone()
+        .or_else(|| config_probe.as_ref().map(|p| p.host.clone()))
+        .unwrap_or_else(|| sni.clone());
     let host = host.trim().trim_end_matches('.').to_string();
     if host.is_empty() {
         bail!("--host must not be empty");
@@ -211,7 +270,11 @@ fn resolve_probe(args: &Args) -> Result<ProbeSettings> {
         bail!("--host must not contain spaces or control characters");
     }
 
-    let path = args.path.clone().unwrap_or_else(|| default_path.to_string());
+    let path = args
+        .path
+        .clone()
+        .or_else(|| config_probe.as_ref().map(|p| p.path.clone()))
+        .unwrap_or_else(|| default_path.to_string());
     let path = path.trim().to_string();
     if !path.starts_with('/') || path.chars().any(|c| c.is_control() || c == ' ') {
         bail!("--path must start with '/' and contain no spaces or control characters");
@@ -223,8 +286,20 @@ fn resolve_probe(args: &Args) -> Result<ProbeSettings> {
         match &args.expect {
             Some(text) if text.is_empty() => None,
             Some(text) => Some(text.clone()),
+            None if config_probe.is_some() => None,
             None => default_expect.map(str::to_string),
         }
+    };
+
+    let mode = args
+        .mode
+        .or_else(|| config_probe.as_ref().map(|p| p.mode))
+        .unwrap_or(Mode::Http);
+    let config_websocket = config_probe.as_ref().map(|p| p.websocket).unwrap_or(false);
+    let websocket = args.websocket || (mode == Mode::Http && config_websocket);
+    let config_summary = match (profile, &config_probe) {
+        (Some(profile), Some(probe)) => Some(profile.summary(probe)),
+        _ => None,
     };
 
     Ok(ProbeSettings {
@@ -232,6 +307,9 @@ fn resolve_probe(args: &Args) -> Result<ProbeSettings> {
         host,
         path,
         expect,
+        mode,
+        websocket,
+        config_summary,
     })
 }
 
@@ -256,8 +334,14 @@ async fn run(args: Args) -> Result<()> {
         bail!("--timeout-ms must be at least 1");
     }
 
-    let settings = resolve_probe(&args)?;
-    let ports = parse_ports(&args.ports)?;
+    let config_profile = match &args.config {
+        Some(raw) => {
+            let text = read_config_input(raw)?;
+            Some(ConfigProfile::parse(&text).context("cannot parse --config")?)
+        }
+        None => None,
+    };
+    let settings = resolve_settings(&args, config_profile.as_ref())?;
 
     let (country_list, country_ranges) = if args.countries.is_empty() {
         (Vec::new(), Vec::new())
@@ -266,29 +350,65 @@ async fn run(args: Args) -> Result<()> {
         (list, ranges)
     };
     let country_entry_count = country_ranges.len();
-    let mut ranges = collect_explicit_ranges(&args.cidrs, args.file.as_deref())?;
+    let (mut ranges, inline_ports) =
+        collect_explicit_ranges_with_ports(&args.cidrs, args.file.as_deref())?;
     ranges.extend(country_ranges);
+    let mut default_source: Option<&str> = None;
     if ranges.is_empty() {
-        bail!(
-            "no IPs or CIDRs given — use --country <CODE>, --cidr <IP/CIDR> or --file <FILE> (see --help for examples)"
-        );
+        match args.preset {
+            Preset::Google => {
+                ranges = targets::google_v4_ranges().to_vec();
+                default_source = Some("Google frontend IPv4 ranges (built-in)");
+            }
+            Preset::Cloudflare => {
+                ranges = targets::cloudflare_v4_ranges().to_vec();
+                default_source = Some("Cloudflare IPv4 ranges (built-in)");
+            }
+            Preset::Generic if config_profile.is_some() => {
+                ranges = targets::cloudflare_v4_ranges().to_vec();
+                default_source = Some("Cloudflare IPv4 ranges (built-in, used by --config)");
+            }
+            Preset::Generic => bail!(
+                "no IPs or CIDRs given — use --country <CODE>, --cidr <IP/CIDR> or --file <FILE> (see --help for examples)"
+            ),
+        }
     }
+    let ports_raw = if let Some(raw) = &args.ports {
+        raw.clone()
+    } else if !inline_ports.is_empty() {
+        inline_ports
+            .iter()
+            .map(|port| port.to_string())
+            .collect::<Vec<_>>()
+            .join(",")
+    } else if let Some(port) = config_profile.as_ref().and_then(|profile| profile.port) {
+        port.to_string()
+    } else {
+        "443".to_string()
+    };
+    let ports = parse_ports(&ports_raw)?;
     let selection = select_ips(&ranges, args.limit, args.random)?;
 
     let ip_count = selection.ips.len();
     let total_targets = (ip_count as u64).saturating_mul(ports.len() as u64);
 
-    let cfg = Arc::new(ProbeConfig::new(
-        args.mode,
-        &settings.sni,
-        settings.host.clone(),
-        settings.path.clone(),
-        settings.expect.clone(),
-        Duration::from_millis(args.timeout_ms),
-    )?);
+    let cfg = Arc::new(
+        ProbeConfig::new(
+            settings.mode,
+            &settings.sni,
+            settings.host.clone(),
+            settings.path.clone(),
+            settings.expect.clone(),
+            Duration::from_millis(args.timeout_ms),
+        )?
+        .with_websocket(settings.mode == Mode::Http && settings.websocket),
+    );
 
     println!("{}", "IP Scanner — clean / white IP finder".green().bold());
     println!("  preset   : {}", args.preset.as_str());
+    if let Some(summary) = &settings.config_summary {
+        println!("  config   : {}", summary);
+    }
     if !country_list.is_empty() {
         println!(
             "  countries: {} -> {} {} entries (bundled RIR-delegated ranges, snapshot {})",
@@ -306,9 +426,12 @@ async fn run(args: Args) -> Result<()> {
             countries::snapshot()
         );
     }
+    if let Some(source) = default_source {
+        println!("  source   : {}", source);
+    }
     println!(
-        "  probe    : mode={}  sni={}  host={}  path={}  expect={}",
-        args.mode.as_str(),
+        "  probe    : mode={}  sni={}  host={}  path={}  expect={}{}",
+        settings.mode.as_str(),
         settings.sni,
         settings.host,
         settings.path,
@@ -317,6 +440,11 @@ async fn run(args: Args) -> Result<()> {
             .as_deref()
             .map(|e| format!("'{}'", e))
             .unwrap_or_else(|| "(none: any HTTP 2xx/3xx)".to_string()),
+        if settings.mode == Mode::Http && settings.websocket {
+            "  upgrade=websocket (accepts 101)"
+        } else {
+            ""
+        },
     );
     println!(
         "  ranges   : {} entries -> {} IPs available",
@@ -621,16 +749,20 @@ mod tests {
         let args = Args::parse_from(["ip-scanner", "--list-countries"]);
         assert!(args.list_countries);
         assert!(args.countries.is_empty());
+        assert_eq!(args.ports, None);
+        assert_eq!(args.mode, None);
     }
 
     #[test]
     fn resolves_preset_defaults_and_overrides() {
         let base = Args::parse_from(["ip-scanner", "--cidr", "1.1.1.1"]);
-        let s = resolve_probe(&base).unwrap();
+        let s = resolve_settings(&base, None).unwrap();
         assert_eq!(s.sni, "www.cloudflare.com");
         assert_eq!(s.host, "www.cloudflare.com");
         assert_eq!(s.path, "/cdn-cgi/trace");
         assert_eq!(s.expect.as_deref(), Some("colo="));
+        assert_eq!(s.mode, Mode::Http);
+        assert!(!s.websocket);
 
         let args = Args::parse_from([
             "ip-scanner",
@@ -641,7 +773,7 @@ mod tests {
             "--sni",
             "example.com",
         ]);
-        let s = resolve_probe(&args).unwrap();
+        let s = resolve_settings(&args, None).unwrap();
         assert_eq!(s.sni, "example.com");
         assert_eq!(s.host, "example.com");
         assert_eq!(s.path, "/");
@@ -656,7 +788,7 @@ mod tests {
             "--expect",
             "",
         ]);
-        let s = resolve_probe(&args).unwrap();
+        let s = resolve_settings(&args, None).unwrap();
         assert_eq!(s.sni, "vpn.example.com");
         assert_eq!(s.host, "vpn.example.com");
         assert_eq!(s.path, "/cdn-cgi/trace"); // still from the cloudflare preset
@@ -672,14 +804,60 @@ mod tests {
             "vpn.example.com",
             "--no-expect",
         ]);
-        let s = resolve_probe(&args).unwrap();
+        let s = resolve_settings(&args, None).unwrap();
         assert_eq!(s.sni, "vpn.example.com");
         assert_eq!(s.expect, None);
 
         let args = Args::parse_from(["ip-scanner", "--cidr", "1.1.1.1", "--preset", "generic"]);
-        assert!(resolve_probe(&args).is_err());
+        assert!(resolve_settings(&args, None).is_err());
 
         let args = Args::parse_from(["ip-scanner", "--cidr", "1.1.1.1", "--path", "no-slash"]);
-        assert!(resolve_probe(&args).is_err());
+        assert!(resolve_settings(&args, None).is_err());
+    }
+
+    #[test]
+    fn config_drives_probe_and_explicit_flags_override() {
+        let link = "vless://id@worker.example.com:443?security=tls&type=ws&sni=worker.example.com&host=host.example.com&path=%2Fws";
+        let profile = ConfigProfile::parse(link).unwrap();
+
+        let args = Args::parse_from(["ip-scanner", "--config", link]);
+        let s = resolve_settings(&args, Some(&profile)).unwrap();
+        assert_eq!(s.sni, "worker.example.com");
+        assert_eq!(s.host, "host.example.com");
+        assert_eq!(s.path, "/ws");
+        assert_eq!(s.expect, None); // config is not the Cloudflare trace probe
+        assert_eq!(s.mode, Mode::Http);
+        assert!(s.websocket);
+        assert!(s.config_summary.as_deref().unwrap().contains("VLESS share link"));
+
+        let args = Args::parse_from([
+            "ip-scanner",
+            "--config",
+            link,
+            "--sni",
+            "override.example.com",
+            "--mode",
+            "tls",
+            "--no-expect",
+        ]);
+        let s = resolve_settings(&args, Some(&profile)).unwrap();
+        assert_eq!(s.sni, "override.example.com");
+        assert_eq!(s.host, "host.example.com");
+        assert_eq!(s.mode, Mode::Tls);
+        assert!(!s.websocket);
+    }
+
+    #[test]
+    fn reads_config_from_file_or_inline_text() {
+        let inline = "vless://id@worker.example.com:443?security=tls&sni=worker.example.com#n";
+        assert_eq!(read_config_input(inline).unwrap(), inline);
+
+        let path = std::env::temp_dir().join("ip-scanner-config-test.txt");
+        std::fs::write(&path, inline).unwrap();
+        let read = read_config_input(path.to_str().unwrap()).unwrap();
+        assert_eq!(read.trim(), inline);
+        let _ = std::fs::remove_file(&path);
+
+        assert!(read_config_input("   ").is_err());
     }
 }

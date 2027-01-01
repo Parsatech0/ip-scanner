@@ -1,5 +1,59 @@
 # IP Scanner - Release Notes
 
+## v1.3.0
+
+**Custom IPs, Google ranges and config-aware scanning.** Version 1.3.0 makes the **Custom list** and **Google** modes reliable on every platform, and adds optional **proxy config import** so the scanner finds the best IPs for the exact config you use.
+
+### Highlights
+
+- **Google preset + built-in Google ranges**
+  - Curated Google frontend IPv4 ranges (26 CIDRs, 7,168 addresses, snapshot 2027-01-01, verified against `www.google.com/generate_204`) are compiled into every binary and shipped as `ranges/google-v4.txt`
+  - In the app, picking the **Google** preset automatically switches the IP source to Google ranges and picking the Google source applies the Google preset, so Cloudflare ranges are never probed with Google SNI
+  - In the CLI, `--preset google` without `--cidr` / `--file` / `--country` scans the built-in Google ranges automatically
+- **Custom list fixes**
+  - Accepts `ip:port`, `cidr:port` and `[ipv6]:port` entries in files and `--cidr`; inline ports are used when `--ports` is omitted (CLI) or **Ports** is left at `443` (app)
+  - Live parse feedback in the app: parsed entry count, total IPs, detected inline ports and a warning when the selected probe preset does not match the list
+  - New **Fill Google ranges** button next to **Fill Cloudflare ranges**
+- **Proxy config import (optional)**
+  - `--config <FILE_OR_TEXT>` in the CLI and a **CONFIG (optional)** card in the desktop and Android apps
+  - Supports VLESS / VMess / Trojan share links, Xray / V2Ray JSON outbounds, sing-box JSON outbounds and Clash / Clash.Meta YAML proxies (including `reality-opts`)
+  - Extracts SNI, Host, path, port and mode to probe the best IPs for that config; with no explicit targets it scans the built-in Cloudflare ranges
+  - WebSocket transports (`ws` / `httpupgrade`) send an HTTP Upgrade handshake and accept `101` in addition to `2xx` / `3xx`; plain TLS uses TLS mode; Reality and non-HTTP transports use TLS-only verification; non-TLS configs fall back to TCP reachability
+  - New `--websocket` flag and **WebSocket upgrade (accept HTTP 101)** checkbox; explicit `--sni`, `--host`, `--path`, `--mode`, `--ports` flags still override the config
+- **Built-in target ranges**
+  - New `src/targets.rs` embeds Cloudflare (15 IPv4 CIDRs, 1,524,736 addresses) and Google ranges with cached parsed accessors
+  - New `src/config.rs` proxy config parser (no new crate dependencies)
+  - Documentation, installer, release notes and workflows updated to `1.3.0`
+
+### Release assets
+
+| Platform | Asset | Description |
+|---|---|---|
+| Windows | `IPScanner-1.3.0-installer-windows-x64.exe` | Recommended installer (per-user, shortcuts, uninstall entry) |
+| Windows | `IPScanner-1.3.0-gui-windows-x64.zip` | Portable desktop app with docs |
+| Windows | `IPScanner-1.3.0-portable-windows-x64.zip` | GUI + CLI + Cloudflare / Google range files |
+| Windows | `IPScanner-1.3.0-cli-windows-x64.exe` | Command-line scanner |
+| Linux | `IPScanner-1.3.0-gui-linux-x64.tar.gz` | Portable desktop app with docs and ranges |
+| Linux | `IPScanner-1.3.0-cli-linux-x64` / `-cli-linux-arm64` / `-cli-linux-armv7` | Command-line scanner |
+| macOS | `IPScanner-1.3.0-gui-macos-intel.zip` / `-gui-macos-apple-silicon.zip` | `IP Scanner.app` bundle |
+| macOS | `IPScanner-1.3.0-cli-macos-intel` / `-cli-macos-apple-silicon` | Command-line scanner |
+| Android | `IPScanner-1.3.0-android-universal.apk` | Universal APK (`arm64-v8a` + `armeabi-v7a`) |
+| Android | `IPScanner-1.3.0-android-arm64-v8a.apk` / `-android-armeabi-v7a.apk` | Per-ABI APKs |
+| All | `SHA256SUMS.txt` | SHA-256 checksums for all assets |
+
+### Notes
+
+- Google frontend ranges change more often than Cloudflare's; the embedded list is a curated snapshot. Add current ranges in **Custom list** or pass your own `--file` if your region rotates to other prefixes.
+- Config import maps WebSocket (`ws` / `httpupgrade`) to an HTTP Upgrade probe; Reality, gRPC, HTTP/2 and xhttp transports fall back to TLS-only verification (TCP + TLS handshake / certificate) because their full framing is not implemented. The scanner never connects to the server named in the config.
+- If the config server is an IP address (no domain), no SNI can be derived; provide the domain with `--sni` or the **SNI** field.
+- Windows binaries are still not code-signed, so SmartScreen may ask you to confirm with **More info -> Run anyway**.
+- macOS builds are ad-hoc signed, not notarized: right-click -> **Open**, or run `xattr -dr com.apple.quarantine "IP Scanner.app"` on first launch.
+- Linux GUI needs OpenGL / X11 or Wayland runtime libraries (`libgl1`, `libegl1`, `libxkbcommon0`, `libx11-6`, `libwayland-client0`); `Save TXT` / `Save JSON` use the XDG Desktop Portal.
+- Android requires **Android 7.0+ (API 24+)** and allows installing unknown apps (sideloading).
+- If no Android keystore secrets are configured, CI signs APKs with an ephemeral key; uninstall older builds before installing a newer one.
+
+---
+
 ## v1.2.0
 
 **Choose which country your IPs come from.** Version 1.2.0 adds an offline **Country IP source** to the CLI, the desktop app (Windows, Linux, macOS) and the Android app, with a searchable country picker and `--country` support.

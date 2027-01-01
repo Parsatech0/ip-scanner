@@ -7,13 +7,13 @@ on:
         description: Release version without the leading v
         required: false
         type: string
-        default: "1.2.0"
+        default: "1.3.0"
   workflow_dispatch:
     inputs:
       version:
         description: Release version without the leading v
         required: true
-        default: "1.2.0"
+        default: "1.3.0"
 
 permissions:
   contents: read
@@ -24,7 +24,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     env:
-      VERSION: ${{ inputs.version || github.event.inputs.version || '1.2.0' }}
+      VERSION: ${{ inputs.version || github.event.inputs.version || '1.3.0' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -63,7 +63,7 @@ jobs:
           # Portable bundle: GUI + CLI + ranges + docs
           Copy-Item -Path "dist/IP Scanner.exe", "dist/ip-scanner.exe", "LICENSE", "README.md", "README.fa.md" -Destination build\portable -Force
           New-Item -ItemType Directory -Force -Path build\portable\ranges | Out-Null
-          Copy-Item ranges/cloudflare-v4.txt, ranges/cloudflare-v6.txt build\portable\ranges -Force
+          Copy-Item ranges/cloudflare-v4.txt, ranges/cloudflare-v6.txt, ranges/google-v4.txt build\portable\ranges -Force
           Compress-Archive -Path "build/portable/*" -DestinationPath "release-artifacts/IPScanner-$v-portable-windows-x64.zip" -Force
 
           Get-ChildItem release-artifacts | Select-Object Name, Length
@@ -80,7 +80,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 45
     env:
-      VERSION: ${{ inputs.version || github.event.inputs.version || '1.2.0' }}
+      VERSION: ${{ inputs.version || github.event.inputs.version || '1.3.0' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -130,7 +130,7 @@ jobs:
     runs-on: macos-15-intel
     timeout-minutes: 45
     env:
-      VERSION: ${{ inputs.version || github.event.inputs.version || '1.2.0' }}
+      VERSION: ${{ inputs.version || github.event.inputs.version || '1.3.0' }}
     steps:
       - uses: actions/checkout@v4
 

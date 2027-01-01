@@ -72,8 +72,9 @@ Every `IP:PORT` goes through up to three real stages:
 ### IP sources
 
 - **Cloudflare** — official IPv4 ranges built into the app (the default; same behavior as previous releases).
+- **Google** — curated Google frontend IPv4 ranges verified against `www.google.com/generate_204` (26 CIDRs, 7,168 addresses, snapshot 2027-01-01) are embedded for the Google preset. Select **Google** in the app or run `ip-scanner --preset google --random --limit 500` — no ranges file or DNS lookup needed. Google anycast frontends rotate; add broader ranges in Custom list if needed.
 - **Country** — choose a country in the GUI (**TARGETS → Country**) or on the CLI with `--country IR`, `--country ir,de` or `--country "South Korea"`. Country scans use the country's **IPv4** prefixes by default; tick **Include IPv6 ranges** in the app or pass `--include-ipv6` on the CLI to add IPv6. The prefixes delegated to each country by the five Regional Internet Registries are bundled inside the binary (238 countries / territories, snapshot 2026-12-24, from [ipverse/country-ip-blocks](https://github.com/ipverse/country-ip-blocks), CC0-1.0), so it works completely offline on Windows, Linux, macOS, Android and the CLI.
-- **Custom list** — paste or load any IPs / CIDRs (`Fill Cloudflare ranges` and `Load file…` are available in the app). CLI country ranges can be combined with `--cidr` and `--file`.
+- **Custom list** — paste or load any IPs / CIDRs / `ip:port` lines (`Fill Cloudflare ranges`, `Fill Google ranges` and `Load file…` are available in the app). The app shows live parse feedback (entries, total IPs, inline ports, probe preset) and `ip:port` entries set the scan port automatically when **Ports** is left at `443`. CLI country ranges can be combined with `--cidr` and `--file`; `ip:port` entries in files and `--cidr` are accepted and their ports are used when `--ports` is omitted.
 - `ip-scanner --list-countries` prints every bundled country with its IPv4 / IPv6 prefix counts.
 
 ### Probing engine
@@ -81,8 +82,9 @@ Every `IP:PORT` goes through up to three real stages:
 - Direct connections to each IP — zero DNS lookups during the scan.
 - Certificate and hostname verification through `rustls` + `webpki-roots`.
 - Probe modes: `http` (TCP + TLS + HTTPS + content check), `tls` (TCP + TLS with SNI), `tcp` (port reachability only).
-- Presets: **Cloudflare** (`www.cloudflare.com`, `/cdn-cgi/trace`, must contain `colo=`), **Google** (`www.google.com`, `/generate_204`), **Custom** (your own domain).
-- Override anything: `--sni`, `--host`, `--path`, `--expect`, `--no-expect`.
+- Presets: **Cloudflare** (`www.cloudflare.com`, `/cdn-cgi/trace`, must contain `colo=`), **Google** (`www.google.com`, `/generate_204`), **Custom** (your own domain). Choosing the Google preset in the app automatically switches the IP source to Google ranges (and vice versa) so Google IPs are not probed against Cloudflare ranges.
+- **Proxy config import (optional):** give the scanner a VLESS / VMess / Trojan share link, Xray/V2Ray or sing-box JSON outbound, or Clash YAML proxy and it extracts SNI, Host, path, port and transport (TCP / TLS / WS / Reality) to find the best IPs for that exact config. WebSocket transports send the upgrade handshake and accept HTTP `101`.
+- Override anything: `--sni`, `--host`, `--path`, `--expect`, `--no-expect`, `--mode`, `--ports`, `--websocket`.
 - Multi-port scanning (`443,2053,8443`), configurable concurrency and per-stage timeout.
 - Random **distinct** sampling from ranges or full sequential scans; large ranges are sampled instead of being expanded into memory.
 - Failure reasons tracked per stage: TCP, TLS, HTTP, blocked status, missing expected text.
@@ -90,8 +92,9 @@ Every `IP:PORT` goes through up to three real stages:
 ### Desktop app
 
 - One shared UI written in Rust with `egui` / `eframe` (no WebView, no Electron, no extra runtime) for Windows, Linux and macOS.
-- **IP source selector** with three modes: **Cloudflare** (built-in official ranges), **Country** (searchable list of 238 countries / territories with bundled offline IPv4 / IPv6 ranges and an **Include IPv6 ranges** toggle) and **Custom list** (input box for IPs / CIDRs, **Fill Cloudflare ranges** and **Load file…**).
-- Segmented preset and mode selectors, plus fields for SNI, Host, Path and expected text.
+- **IP source selector** with four modes: **Cloudflare** (built-in official ranges), **Google** (built-in Google frontend IPv4 ranges, auto-linked with the Google probe preset), **Country** (searchable list of 238 countries / territories with bundled offline IPv4 / IPv6 ranges and an **Include IPv6 ranges** toggle) and **Custom list** (input box for IPs / CIDRs / `ip:port`, **Fill Cloudflare ranges**, **Fill Google ranges**, **Load file…**, live parse summary and a warning when the selected probe preset does not match the list).
+- **CONFIG (optional)** card: paste a share link / JSON / Clash YAML or load a file, then **Parse & apply** to fill SNI, Host, path, port, mode and WebSocket options automatically.
+- Segmented preset and mode selectors, plus fields for SNI, Host, Path, expected text and a **WebSocket upgrade (accept HTTP 101)** checkbox.
 - Options for ports, concurrency (1–256), timeout, random sampling and IP limit.
 - Live progress bar, **Working / Failed / Speed / Elapsed** stat cards and a per-stage failure breakdown.
 - Results table with color-coded total latency, HTTP status badges and `colo` / `server` chips; on narrow windows (and on Android) it collapses into a clean single-column card layout.
@@ -105,7 +108,7 @@ Every `IP:PORT` goes through up to three real stages:
 - Always uses the compact single-column layout and keeps clear of the system bars.
 - **Copy all** writes to the Android system clipboard through JNI.
 - **Save TXT** / **Save JSON** write the results into the app's storage directory (`Android/data/com.parsatech0.ipscanner/files/`) so no storage permission is needed.
-- **Country IP source** works offline on Android too — the bundled IPv4 + IPv6 ranges are compiled into the APK, so no download is needed (IPv4 only by default).
+- **Country IP source**, Google ranges, custom-list parsing and the optional config import card work offline on Android too — the bundled ranges are compiled into the APK, so no download is needed (country scans use IPv4 only by default).
 - Built for both `arm64-v8a` (modern phones) and `armeabi-v7a` (older devices); a universal APK bundles both.
 
 ### Installer (Windows)
@@ -116,44 +119,44 @@ Every `IP:PORT` goes through up to three real stages:
 - Uninstall removes the app folder, shortcuts and registry entry completely.
 - Scriptable flags: `--silent`, `--dir <path>`, `--no-shortcuts`, `--no-registry`, `--no-launch`, `--uninstall`.
 
-## Download version 1.2.0
+## Download version 1.3.0
 
-Download the build you need from [GitHub Releases](https://github.com/Parsatech0/ip-scanner/releases/latest). The `v1.2.0` release workflow rebuilds every platform on clean GitHub Actions runners and publishes `SHA256SUMS.txt` alongside the binaries.
+Download the build you need from [GitHub Releases](https://github.com/Parsatech0/ip-scanner/releases/latest). The `v1.3.0` release workflow rebuilds every platform on clean GitHub Actions runners and publishes `SHA256SUMS.txt` alongside the binaries.
 
 ### Windows
 
 | Package | Release asset | Notes |
 |---|---|---|
-| **Installer** | `IPScanner-1.2.0-installer-windows-x64.exe` | Recommended for desktop. Installs the app, shortcuts and uninstall entry |
-| GUI zip | `IPScanner-1.2.0-gui-windows-x64.zip` | Portable folder with `IP Scanner.exe` and docs |
-| Portable bundle | `IPScanner-1.2.0-portable-windows-x64.zip` | GUI + CLI + Cloudflare range files in one folder |
-| CLI | `IPScanner-1.2.0-cli-windows-x64.exe` | Standalone command-line scanner |
+| **Installer** | `IPScanner-1.3.0-installer-windows-x64.exe` | Recommended for desktop. Installs the app, shortcuts and uninstall entry |
+| GUI zip | `IPScanner-1.3.0-gui-windows-x64.zip` | Portable folder with `IP Scanner.exe` and docs |
+| Portable bundle | `IPScanner-1.3.0-portable-windows-x64.zip` | GUI + CLI + Cloudflare range files in one folder |
+| CLI | `IPScanner-1.3.0-cli-windows-x64.exe` | Standalone command-line scanner |
 
 ### Linux
 
 | Package | Release asset | Notes |
 |---|---|---|
-| CLI x64 | `IPScanner-1.2.0-cli-linux-x64` | Static-style glibc build for modern x86_64 distros |
-| CLI arm64 | `IPScanner-1.2.0-cli-linux-arm64` | For ARM64 servers / SBCs / Raspberry Pi OS 64-bit |
-| CLI armv7 | `IPScanner-1.2.0-cli-linux-armv7` | For 32-bit ARM boards |
-| GUI x64 | `IPScanner-1.2.0-gui-linux-x64.tar.gz` | Portable folder with `ip-scanner`, docs and `ranges/` |
+| CLI x64 | `IPScanner-1.3.0-cli-linux-x64` | Static-style glibc build for modern x86_64 distros |
+| CLI arm64 | `IPScanner-1.3.0-cli-linux-arm64` | For ARM64 servers / SBCs / Raspberry Pi OS 64-bit |
+| CLI armv7 | `IPScanner-1.3.0-cli-linux-armv7` | For 32-bit ARM boards |
+| GUI x64 | `IPScanner-1.3.0-gui-linux-x64.tar.gz` | Portable folder with `ip-scanner`, docs and `ranges/` |
 
 ### macOS
 
 | Package | Release asset | Notes |
 |---|---|---|
-| CLI Intel | `IPScanner-1.2.0-cli-macos-intel` | For Intel Macs (x86_64) |
-| CLI Apple Silicon | `IPScanner-1.2.0-cli-macos-apple-silicon` | For M1 / M2 / M3 / M4 Macs (arm64) |
-| GUI Intel | `IPScanner-1.2.0-gui-macos-intel.zip` | Zip containing `IP Scanner.app` (ad-hoc signed) |
-| GUI Apple Silicon | `IPScanner-1.2.0-gui-macos-apple-silicon.zip` | Zip containing `IP Scanner.app` (ad-hoc signed) |
+| CLI Intel | `IPScanner-1.3.0-cli-macos-intel` | For Intel Macs (x86_64) |
+| CLI Apple Silicon | `IPScanner-1.3.0-cli-macos-apple-silicon` | For M1 / M2 / M3 / M4 Macs (arm64) |
+| GUI Intel | `IPScanner-1.3.0-gui-macos-intel.zip` | Zip containing `IP Scanner.app` (ad-hoc signed) |
+| GUI Apple Silicon | `IPScanner-1.3.0-gui-macos-apple-silicon.zip` | Zip containing `IP Scanner.app` (ad-hoc signed) |
 
 ### Android
 
 | Package | Release asset | Notes |
 |---|---|---|
-| **Universal APK** | `IPScanner-1.2.0-android-universal.apk` | Recommended — includes both ARM ABIs |
-| APK arm64-v8a | `IPScanner-1.2.0-android-arm64-v8a.apk` | Smaller download for modern 64-bit phones |
-| APK armeabi-v7a | `IPScanner-1.2.0-android-armeabi-v7a.apk` | For older 32-bit Android devices |
+| **Universal APK** | `IPScanner-1.3.0-android-universal.apk` | Recommended — includes both ARM ABIs |
+| APK arm64-v8a | `IPScanner-1.3.0-android-arm64-v8a.apk` | Smaller download for modern 64-bit phones |
+| APK armeabi-v7a | `IPScanner-1.3.0-android-armeabi-v7a.apk` | For older 32-bit Android devices |
 
 ### Checksums
 
@@ -165,7 +168,7 @@ Verify a download in PowerShell, Linux/macOS shell, or on Android with `sha256su
 
 ```powershell
 # Windows PowerShell
-Get-FileHash .\IPScanner-1.2.0-installer-windows-x64.exe -Algorithm SHA256
+Get-FileHash .\IPScanner-1.3.0-installer-windows-x64.exe -Algorithm SHA256
 ```
 
 ```bash
@@ -183,13 +186,14 @@ sha256sum -c SHA256SUMS.txt --ignore-missing
 
 ### Windows desktop app (recommended)
 
-1. Run `IPScanner-1.2.0-installer-windows-x64.exe`, press **Install**, and launch **IP Scanner** from the Start Menu (or run `IP Scanner.exe` directly — installation is optional).
-2. In **TARGETS**, pick the IP source: **Cloudflare**, **Country** (search and select a country; IPv4 by default, tick **Include IPv6 ranges** to add IPv6) or **Custom list**.
-3. Keep the **Cloudflare** preset, or pick **Google** / **Custom domain**.
-4. Choose the probe mode: leave **HTTP** for the full check, or use **TLS** / **TCP** on heavily filtered or national-internet connections.
-5. Adjust ports, concurrency, timeout, random sampling and the IP limit if needed.
-6. Press **Start scan** in the header. Working IPs appear in the results the moment they are found, fastest first.
-7. Use **Copy all**, **Save TXT** or **Save JSON** to take the results with you.
+1. Run `IPScanner-1.3.0-installer-windows-x64.exe`, press **Install**, and launch **IP Scanner** from the Start Menu (or run `IP Scanner.exe` directly — installation is optional).
+2. In **TARGETS**, pick the IP source: **Cloudflare**, **Google**, **Country** (search and select a country; IPv4 by default, tick **Include IPv6 ranges** to add IPv6) or **Custom list**.
+3. Keep the **Cloudflare** preset, or pick **Google** / **Custom domain**. Picking Google automatically selects Google ranges; picking Custom list with your own IPs lets you type the matching SNI / Host / path.
+4. Optional: in **CONFIG**, paste or load your proxy config and press **Parse & apply** to fill the probe settings for that config (it uses Cloudflare ranges by default).
+5. Choose the probe mode: leave **HTTP** for the full check, or use **TLS** / **TCP** on heavily filtered or national-internet connections.
+6. Adjust ports, concurrency, timeout, random sampling and the IP limit if needed.
+7. Press **Start scan** in the header. Working IPs appear in the results the moment they are found, fastest first.
+8. Use **Copy all**, **Save TXT** or **Save JSON** to take the results with you.
 
 ### Linux desktop app
 
@@ -202,8 +206,8 @@ sudo apt-get install -y libgl1 libegl1 libxkbcommon0 libx11-6 libwayland-client0
 # Fedora
 sudo dnf install -y mesa-libGL mesa-libEGL libxkbcommon libX11 wayland-libs-client glib2
 
-tar -xzf IPScanner-1.2.0-gui-linux-x64.tar.gz
-cd IPScanner-1.2.0-gui-linux-x64
+tar -xzf IPScanner-1.3.0-gui-linux-x64.tar.gz
+cd IPScanner-1.3.0-gui-linux-x64
 chmod +x ip-scanner
 ./ip-scanner
 ```
@@ -214,19 +218,19 @@ chmod +x ip-scanner
 
 ```bash
 # Choose the zip that matches your Mac
-unzip IPScanner-1.2.0-gui-macos-apple-silicon.zip
-cd IPScanner-1.2.0-gui-macos-apple-silicon   # or ...-gui-macos-intel
+unzip IPScanner-1.3.0-gui-macos-apple-silicon.zip
+cd IPScanner-1.3.0-gui-macos-apple-silicon   # or ...-gui-macos-intel
 xattr -dr com.apple.quarantine "IP Scanner.app"
 open "IP Scanner.app"
 ```
 
-You can copy `IP Scanner.app` into `/Applications`. If you prefer the terminal, the CLI binaries run directly after `chmod +x` and the same quarantine removal (`xattr -d com.apple.quarantine IPScanner-1.2.0-cli-macos-apple-silicon`).
+You can copy `IP Scanner.app` into `/Applications`. If you prefer the terminal, the CLI binaries run directly after `chmod +x` and the same quarantine removal (`xattr -d com.apple.quarantine IPScanner-1.3.0-cli-macos-apple-silicon`).
 
 ### Android app
 
-1. Download `IPScanner-1.2.0-android-universal.apk` (or the per-ABI APK for your phone) to your device.
+1. Download `IPScanner-1.3.0-android-universal.apk` (or the per-ABI APK for your phone) to your device.
 2. Open it with your file manager and allow **Install unknown apps** for that file manager or browser when asked.
-3. Launch **IP Scanner** from the app drawer, choose an IP source (**Cloudflare**, **Country** or **Custom list**), a preset and a probe mode, and tap **Start scan**.
+3. Launch **IP Scanner** from the app drawer, choose an IP source (**Cloudflare**, **Google**, **Country** or **Custom list**), a preset and a probe mode, and tap **Start scan**. You can also paste a proxy config in **CONFIG** and apply it before scanning.
 4. Use **Copy all** for the clipboard, or **Save TXT** / **Save JSON** and pick the files up from `Android/data/com.parsatech0.ipscanner/files/` (for example through the Files app or `adb pull`).
 
 ### CLI
@@ -235,36 +239,45 @@ Use the binary name for your platform below (`.exe` on Windows, no extension on 
 
 ```bash
 # 1) Clean IPs from a country: bundled offline ranges (Iran, random 1000)
-./IPScanner-1.2.0-cli-linux-x64 --country IR --random --limit 1000 --output clean-ips.txt
+./IPScanner-1.3.0-cli-linux-x64 --country IR --random --limit 1000 --output clean-ips.txt
 
 # 2) Several countries by code or name
-./IPScanner-1.2.0-cli-linux-x64 --country ir,de --random --limit 500 --ports 443,2053
+./IPScanner-1.3.0-cli-linux-x64 --country ir,de --random --limit 500 --ports 443,2053
 
 # 3) List every bundled country with its prefix counts
-./IPScanner-1.2.0-cli-linux-x64 --list-countries
+./IPScanner-1.3.0-cli-linux-x64 --list-countries
 
-# 4) Clean Cloudflare IPs: random sample from the official ranges
-./IPScanner-1.2.0-cli-linux-x64 --file ranges/cloudflare-v4.txt --random --limit 1000 --output clean-ips.txt
+# 4) Clean Cloudflare IPs: built-in official IPv4 ranges
+./IPScanner-1.3.0-cli-linux-x64 --preset cloudflare --random --limit 1000 --output clean-ips.txt
 
-# 5) Scan a whole /24 sequentially
-./IPScanner-1.2.0-cli-linux-x64 --cidr 104.16.0.0/24
+# 5) Clean Google IPs: built-in Google frontend IPv4 ranges
+./IPScanner-1.3.0-cli-linux-x64 --preset google --random --limit 500 --output clean-google.txt
 
-# 6) Several ranges and ports at once (country ranges can be mixed with --cidr / --file)
-./IPScanner-1.2.0-cli-linux-x64 --country IR --cidr 104.16.0.0/24 --ports 443,2053,8443 --concurrency 96
+# 6) Best IPs for a proxy config (VLESS / VMess / Trojan link, JSON or Clash YAML)
+./IPScanner-1.3.0-cli-linux-x64 --config my-config.txt --random --limit 1000 --output clean-ips.txt
 
-# 7) Your own domain behind Cloudflare
-./IPScanner-1.2.0-cli-linux-x64 --country DE --random --limit 500 --preset generic --sni vpn.example.com
+# 7) Scan a saved ip:port list (inline ports are used automatically)
+./IPScanner-1.3.0-cli-linux-x64 --preset cloudflare --file clean-ips.txt --limit 50
 
-# 8) National internet / heavy filtering: only check who answers at all
-./IPScanner-1.2.0-cli-linux-x64 --cidr 1.1.1.1,8.8.8.8 --mode tcp
+# 8) Scan a whole /24 sequentially
+./IPScanner-1.3.0-cli-linux-x64 --cidr 104.16.0.0/24
 
-# 9) Full JSON details for further processing
-./IPScanner-1.2.0-cli-linux-x64 --file ranges/cloudflare-v4.txt --random --limit 2000 --output results.json
+# 9) Several ranges and ports at once (country ranges can be mixed with --cidr / --file)
+./IPScanner-1.3.0-cli-linux-x64 --country IR --cidr 104.16.0.0/24 --ports 443,2053,8443 --concurrency 96
+
+# 10) Your own domain behind Cloudflare
+./IPScanner-1.3.0-cli-linux-x64 --country DE --random --limit 500 --preset generic --sni vpn.example.com
+
+# 11) National internet / heavy filtering: only check who answers at all
+./IPScanner-1.3.0-cli-linux-x64 --cidr 1.1.1.1,8.8.8.8 --mode tcp
+
+# 12) Full JSON details for further processing
+./IPScanner-1.3.0-cli-linux-x64 --preset cloudflare --random --limit 2000 --output results.json
 ```
 
-On Windows use `.\IPScanner-1.2.0-cli-windows-x64.exe` instead. On Linux/macOS run `chmod +x` on the CLI file and on macOS remove the quarantine attribute once.
+On Windows use `.\IPScanner-1.3.0-cli-windows-x64.exe` instead. On Linux/macOS run `chmod +x` on the CLI file and on macOS remove the quarantine attribute once.
 
-> Keep the `ranges/` folder next to the CLI executable, or pass full paths.
+> The `ranges/` folder contains optional extra range files (`cloudflare-v4.txt`, `cloudflare-v6.txt`, `google-v4.txt`) and can be passed with `--file`. Cloudflare and Google IPv4 ranges are also built into the binary.
 
 Sample output:
 
@@ -286,14 +299,16 @@ Scan finished
 | `--country <COUNTRY>` | — | Scan the bundled IPv4 ranges of one or more countries (ISO code or name; repeatable and comma-separated): `IR`, `ir,de`, `"South Korea"`. Combines with `--cidr` / `--file` |
 | `--include-ipv6` | off | Also include IPv6 prefixes for `--country` (country scans use IPv4 only by default) |
 | `--list-countries` | — | Print every bundled country with its IPv4 / IPv6 prefix counts and exit |
-| `--preset <cloudflare\|google\|generic>` | `cloudflare` | Probe preset |
-| `--sni <DOMAIN>` | from preset | SNI in TLS and the default `Host` |
+| `--config <FILE_OR_TEXT>` | — | Parse a VLESS / VMess / Trojan share link, Xray/V2Ray/sing-box JSON or Clash YAML; fills SNI / Host / path / port / mode and scans built-in Cloudflare ranges when no other target is given |
+| `--preset <cloudflare\|google\|generic>` | `cloudflare` | Probe preset. With no target flags, `cloudflare` and `google` scan their built-in IPv4 ranges; `generic` needs a target |
+| `--sni <DOMAIN>` | from preset/config | SNI in TLS and the default `Host` |
 | `--host <HOST>` | same as SNI | `Host` header for the HTTP request |
-| `--path <PATH>` | from preset | HTTP request path (must start with `/`) |
+| `--path <PATH>` | from preset/config | HTTP request path (must start with `/`) |
 | `--expect <TEXT>` | from preset | Text that must appear in the response body (overrides the preset) |
 | `--no-expect` | off | Disable the text check; accept any `2xx`/`3xx` response |
-| `--mode <tcp\|tls\|http>` | `http` | Probe depth |
-| `--ports <LIST>` | `443` | Comma-separated ports: `443,2053,8443` |
+| `--mode <tcp\|tls\|http>` | `http` or config | Probe depth |
+| `--websocket` | auto for WS configs | Send `Upgrade: websocket` headers and accept HTTP `101` |
+| `--ports <LIST>` | `443` / inline / config | Comma-separated ports: `443,2053,8443`. When omitted, inline `ip:port` entries or the config port are used |
 | `--concurrency <N>` | `64` | Number of in-flight probes |
 | `--timeout-ms <MS>` | `3000` | Timeout for each stage (TCP / TLS / HTTP) |
 | `--limit <N>` | — | Maximum number of IPs to scan (random mode without a limit defaults to 1000) |
@@ -320,6 +335,27 @@ python scripts/update-country-ranges.py
 ```
 
 The script downloads the latest upstream release, rewrites `data/countries/` and `src/country_data.rs`, and records the snapshot date and CC0 license file.
+
+## Google preset and ranges
+
+- **App:** pick **Google** under **TARGETS** or **PROBE** — both switch automatically so the Google probe runs against Google frontend ranges instead of Cloudflare ranges. The same ranges are available with **Fill Google ranges** in Custom list.
+- **CLI:** `ip-scanner --preset google --random --limit 500 --output clean-google.txt` uses the built-in Google ranges when no `--cidr` / `--file` / `--country` is given. Explicit targets still override the built-in list.
+- Google's anycast frontends change more often than Cloudflare's. The bundled list is a curated snapshot (26 CIDRs, 7,168 IPv4 addresses verified against `www.google.com/generate_204` on 2027-01-01). If your region rotates to other prefixes, add them in Custom list, edit `ranges/google-v4.txt` or supply your own ranges file.
+
+## Proxy config import (optional)
+
+Give the scanner the config you actually use and it extracts the probe settings to find working IPs for that config:
+
+| Input | Examples |
+|---|---|
+| Share links | `vless://…`, `vmess://…` (base64 JSON), `trojan://…` |
+| Xray / V2Ray JSON | `outbounds` with a `vless` / `vmess` / `trojan` outbound and `streamSettings` |
+| sing-box JSON | outbound with `type`, `server`, `server_port`, `tls`, `transport` |
+| Clash / Clash.Meta YAML | `proxies:` list, including `ws-opts`, `tls`, `servername`, `reality-opts` or a single proxy snippet |
+
+- **CLI:** `ip-scanner --config my-config.txt --random --limit 1000 --output clean-ips.txt` (or pass the share link / JSON / YAML directly as `--config`). The config supplies SNI, Host, path, port and mode; explicit flags such as `--sni` / `--mode` / `--ports` still win. With no target flags it scans the built-in Cloudflare ranges, which is the usual case for CDN-fronted configs. Use `--preset google` or `--file` / `--cidr` for other targets.
+- **App:** paste the config in the **CONFIG (optional)** card or use **Load file…**, then press **Parse & apply**. It switches the probe to **Custom**, fills SNI / Host / path / port / mode and turns on WebSocket upgrade when needed. Check or change the IP source under **TARGETS** (Cloudflare is the usual choice for CDN-fronted configs).
+- **Transport handling:** WebSocket (`ws` / `httpupgrade`) configs get an HTTP Upgrade handshake and accept HTTP `101`; plain TLS/TCP configs use TLS mode; Reality configs verify TCP + TLS handshake/certificate only; non-TLS configs fall back to TCP reachability. gRPC / HTTP/2 / xhttp configs fall back to TLS verification because the full transport is not implemented. The scanner never contacts the server named in the config — it only scans candidate IPs with the extracted parameters.
 
 ## National internet and "white IP" scenario
 
@@ -402,7 +438,7 @@ Signed APKs are written to `gui/target/release/apk/ip-scanner.apk`. For release 
 | [`build-android.yml`](.github/workflows/build-android.yml) | Reusable workflow: builds and signs universal, `arm64-v8a` and `armeabi-v7a` APKs with the Android SDK/NDK |
 | [`release.yml`](.github/workflows/release.yml) | Triggered by `v*` tags (or manually): calls the three build workflows, collects every artifact, generates `SHA256SUMS.txt` and publishes the GitHub Release |
 
-Pushing a tag such as `v1.2.0` starts the release workflow. The individual build workflows can also be run manually from the Actions tab.
+Pushing a tag such as `v1.3.0` starts the release workflow. The individual build workflows can also be run manually from the Actions tab.
 
 Android signing secrets (optional, repository **Settings → Secrets and variables → Actions**):
 
@@ -417,13 +453,15 @@ Android signing secrets (optional, repository **Settings → Secrets and variabl
 src/                       CLI scanner and shared probing library
   main.rs                  CLI entry point, progress, summary and output
   lib.rs                   Library exports shared by CLI and GUI
-  input.rs                 IP / CIDR / port parsing and IP selection
+  input.rs                 IP / CIDR / ip:port parsing and IP selection
   countries.rs             Country lookup, offline range resolution and --list-countries table
   country_data.rs          Generated table embedding data/countries/*.txt (do not edit)
-  probe.rs                 TCP / TLS / HTTP probing engine
+  targets.rs               Built-in Cloudflare and Google IPv4 ranges
+  config.rs                Proxy config parser (VLESS / VMess / Trojan links, JSON, Clash YAML)
+  probe.rs                 TCP / TLS / HTTP(+WebSocket) probing engine
 data/countries/            Bundled offline country IPv4 + IPv6 ranges (ipverse, CC0-1.0)
 scripts/update-country-ranges.py  Refreshes data/countries/ and src/country_data.rs
-ranges/                    Official Cloudflare IPv4 and IPv6 ranges
+ranges/                    Official Cloudflare IPv4/IPv6 and curated Google IPv4 ranges
 gui/                       Shared GUI library + desktop app + installer + Android metadata
   src/app.rs               Shared egui UI (desktop and Android, responsive compact layout)
   src/lib.rs               Library / Android entry point (android_main)
@@ -445,7 +483,10 @@ IP Scanner only performs standard TCP, TLS and HTTPS connection tests against th
 ## Troubleshooting
 
 - **No working IPs found:** try a longer timeout, another preset / SNI / path, more targets, or fewer concurrent probes. On heavy filtering, test `tls` or `tcp` mode first to confirm the path is reachable at all.
-- **Cloudflare IPs work for Cloudflare but not for my service:** your domain must be behind Cloudflare, and the SNI must match your domain — use `--preset generic --sni your-domain.example` (or the Custom domain preset in the GUI).
+- **Cloudflare IPs work for Cloudflare but not for my service:** your domain must be behind Cloudflare, and the SNI must match your domain — use `--preset generic --sni your-domain.example` (or the Custom domain preset in the GUI), or import your config with `--config`.
+- **Google preset found nothing:** make sure you are scanning the Google IP source, not Cloudflare ranges. In the app picking **Google** does this automatically; in the CLI run `--preset google` without `--cidr` / `--file` to use the built-in ranges, or pass `ranges/google-v4.txt`. Google frontends change over time, so add current ranges in Custom list if needed.
+- **Custom list fails for all my IPs:** the selected probe preset must match the list. Cloudflare IPs need the Cloudflare preset, Google IPs need Google, and arbitrary IPs/domains need **Custom** with the right SNI / Host / path. The app warns when the preset does not match and shows live parse errors. Saved `ip:port` lines are accepted; inline ports are used when **Ports** / `--ports` is left at the default `443`.
+- **Config import says it needs SNI:** the config's server is an IP address (or has no domain), so TLS SNI cannot be derived. Provide the domain with `--sni` in the CLI or type it in the app's **SNI** field.
 - **The results change over time:** they will. Clean IPs depend on your ISP, region and the current filtering conditions; re-scan regularly.
 - **The scan is slow or the connection drops:** lower concurrency (for example 16–32) and raise the timeout. Avoid scanning huge ranges sequentially on a weak line.
 - **Large ranges are rejected:** ranges bigger than memory limits (over 1,000,000 IPs) require `--random --limit N`; IPv6 ranges (Cloudflare or countries with IPv6 enabled) are enormous and should always be sampled this way.

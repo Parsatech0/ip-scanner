@@ -45,6 +45,8 @@ pub struct ProbeConfig {
     pub path: String,
     pub expect: Option<String>,
     pub timeout: Duration,
+    /// Send a WebSocket upgrade handshake and accept HTTP 101 as success.
+    pub websocket: bool,
     server_name: ServerName<'static>,
     connector: TlsConnector,
 }
@@ -86,9 +88,21 @@ impl ProbeConfig {
             path,
             expect,
             timeout,
+            websocket: false,
             server_name,
             connector,
         })
+    }
+
+    /// Enable the WebSocket upgrade handshake (for `ws` / `httpupgrade` proxy configs).
+    pub fn with_websocket(mut self, websocket: bool) -> Self {
+        self.websocket = websocket;
+        self
+    }
+
+    /// Whether an HTTP status counts as success for this probe.
+    pub fn accepts_status(&self, status: u16) -> bool {
+        is_ok_status(status) || (self.websocket && status == 101)
     }
 }
 
@@ -212,10 +226,17 @@ pub async fn probe(ip: IpAddr, port: u16, cfg: Arc<ProbeConfig>) -> Record {
 
     // --- Stage 3: HTTP request / response -------------------------------------------------
     let t0 = Instant::now();
-    let request = format!(
-        "GET {} HTTP/1.1\r\nHost: {}\r\nUser-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) ip-scanner/1.0\r\nAccept: */*\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n",
-        cfg.path, cfg.host
-    );
+    let request = if cfg.websocket {
+        format!(
+            "GET {} HTTP/1.1\r\nHost: {}\r\nUser-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) ip-scanner/1.0\r\nAccept: */*\r\nAccept-Encoding: identity\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n",
+            cfg.path, cfg.host
+        )
+    } else {
+        format!(
+            "GET {} HTTP/1.1\r\nHost: {}\r\nUser-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) ip-scanner/1.0\r\nAccept: */*\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n",
+            cfg.path, cfg.host
+        )
+    };
     match timeout(cfg.timeout, stream.write_all(request.as_bytes())).await {
         Err(_) => {
             rec.error = Some("http: write timeout".to_string());
@@ -250,7 +271,10 @@ pub async fn probe(ip: IpAddr, port: u16, cfg: Arc<ProbeConfig>) -> Record {
                 }
                 if let Some(head) = parse_head(&resp) {
                     let body = &resp[head.body_start..];
-                    let status_ok = head.status.map(is_ok_status).unwrap_or(false);
+                    let status_ok = head
+                        .status
+                        .map(|status| cfg.accepts_status(status))
+                        .unwrap_or(false);
                     if !status_ok {
                         break; // e.g. 403 / 451 block page — no need to read the body
                     }
@@ -281,7 +305,7 @@ pub async fn probe(ip: IpAddr, port: u16, cfg: Arc<ProbeConfig>) -> Record {
         rec.error = Some("http: could not parse the HTTP status line".to_string());
         return finish(rec, start);
     };
-    if !is_ok_status(status) {
+    if !cfg.accepts_status(status) {
         rec.error = Some(format!("status: HTTP {}", status));
         return finish(rec, start);
     }
@@ -449,5 +473,26 @@ mod tests {
     fn formats_ipv6_addresses_with_brackets() {
         assert_eq!(host_port("1.2.3.4", 443), "1.2.3.4:443");
         assert_eq!(host_port("2001:db8::1", 8443), "[2001:db8::1]:8443");
+    }
+
+    #[test]
+    fn websocket_probe_accepts_http_101() {
+        let cfg = ProbeConfig::new(
+            Mode::Http,
+            "example.com",
+            "example.com".to_string(),
+            "/ws".to_string(),
+            None,
+            Duration::from_secs(1),
+        )
+        .unwrap();
+        assert!(!cfg.accepts_status(101));
+        assert!(cfg.accepts_status(204));
+        assert!(!cfg.accepts_status(404));
+
+        let cfg = cfg.with_websocket(true);
+        assert!(cfg.accepts_status(101));
+        assert!(cfg.accepts_status(204));
+        assert!(!cfg.accepts_status(404));
     }
 }

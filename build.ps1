@@ -5,7 +5,7 @@
 # Outputs:
 #   dist\ip-scanner.exe                 CLI
 #   dist\IP Scanner.exe                 desktop GUI (installed by the setup)
-#   dist\IP-Scanner-Setup-1.2.0.exe     installer / uninstaller
+#   dist\IP-Scanner-Setup-1.3.0.exe     installer / uninstaller
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -22,13 +22,13 @@ try {
     New-Item -ItemType Directory -Force -Path "dist\ranges" | Out-Null
     Copy-Item "target\release\ip-scanner.exe" "dist\ip-scanner.exe" -Force
     Copy-Item "gui\target\release\ip-scanner.exe" "dist\IP Scanner.exe" -Force
-    Copy-Item "ranges\cloudflare-v4.txt", "ranges\cloudflare-v6.txt" "dist\ranges\" -Force
+    Copy-Item "ranges\cloudflare-v4.txt", "ranges\cloudflare-v6.txt", "ranges\google-v4.txt" "dist\ranges\" -Force
 
     Write-Host '==> Building installer (embeds dist\IP Scanner.exe)...'
     cmd /c "cargo build --release --manifest-path gui\Cargo.toml --bin ip-scanner-setup 2>&1"
     if ($LASTEXITCODE -ne 0) { throw 'Installer build failed' }
 
-    Copy-Item "gui\target\release\ip-scanner-setup.exe" "dist\IP-Scanner-Setup-1.2.0.exe" -Force
+    Copy-Item "gui\target\release\ip-scanner-setup.exe" "dist\IP-Scanner-Setup-1.3.0.exe" -Force
 
     Write-Host ''
     Write-Host 'Done:'
